@@ -306,6 +306,7 @@ public:
         new Switch("Fullscreen", settings.value("fullscreen", false).toBool());
     mute_ =
         new Switch("Mute game audio", settings.value("mute", false).toBool());
+
     playMovie_ = new Switch("Play tutorial video",
                             settings.value("playTutorial", false).toBool());
     for (auto *sw : {fullscreen_, mute_, playMovie_})
@@ -549,7 +550,6 @@ private:
                        "Ninja",
                        "-DCMAKE_BUILD_TYPE=Release",
                        "-DRGL_DESKTOP_DIALOGS=OFF",
-                       "-DRGL_BUILD_LAUNCHER=OFF",
                        "-DRGL_GAME_OUTPUT_DIRECTORY=" + bundleRoot()};
       const auto sdk = bundleRoot() + "/.support/sdk";
       if (QFileInfo(sdk).isDir()) {
@@ -590,8 +590,7 @@ private:
                      "--scale",      scale_->currentData().toString()};
     args << (fullscreen_->isChecked() ? "--fullscreen" : "--windowed");
     args << (mute_->isChecked() ? "--mute" : "--audio");
-    args << (playMovie_->isChecked() ? "--play-tutorial-fmv"
-                                     : "--skip-tutorial-fmv");
+    args << (playMovie_->isChecked() ? "--play-tutorial-fmv" : "--skip-tutorial-fmv");
     if (state_->currentText() != "New game")
       args << "--load-state"
            << gameRoot() + "/states/" + state_->currentText() + ".rgs";
@@ -630,6 +629,9 @@ private:
 static void configureBundle() {
 #ifdef Q_OS_LINUX
   const auto root = QFileInfo("/proc/self/exe").canonicalPath().toUtf8();
+  const auto toolchain = root + "/.support/toolchain/psprism";
+  if (QFileInfo(QString::fromUtf8(toolchain)).isDir())
+    qputenv("PSPRECOMP_TOOLCHAIN_ROOT", toolchain);
   const auto sdk = root + "/.support/sdk";
   if (!QFileInfo(QString::fromUtf8(sdk)).isDir())
     return;
@@ -651,7 +653,6 @@ static void configureBundle() {
   qputenv("CMAKE_INCLUDE_PATH", sdk + "/usr/include");
   qputenv("CMAKE_LIBRARY_PATH", sdk + "/usr/lib");
   qputenv("CXX", sdk + "/bin/g++");
-  qputenv("PSPRECOMP_TOOLCHAIN_ROOT", root + "/.support/toolchain/psprism");
 #endif
 }
 

@@ -2,16 +2,14 @@ cmake_minimum_required(VERSION 3.20)
 project(rengoku LANGUAGES CXX)
 
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/generated/dispatch.cpp" OR
-   NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/platform/linux/platform.cpp")
+   NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/platform/macos/platform.cpp")
   message(FATAL_ERROR
     "The game build requires a prepared private workspace. See the repository README. "
     "To build the standalone launcher, configure the launcher directory.")
 endif()
 
-option(RGL_BUILD_LAUNCHER "Build the Qt desktop launcher" ON)
-option(RGL_DESKTOP_DIALOGS "Build Qt system dialogs for desktop targets" ON)
-set(CMAKE_AUTOMOC ${RGL_BUILD_LAUNCHER})
-if(RGL_BUILD_LAUNCHER OR RGL_DESKTOP_DIALOGS)
+option(RGL_DESKTOP_DIALOGS "Build Qt system dialogs for desktop targets" OFF)
+if(RGL_DESKTOP_DIALOGS)
   find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 endif()
 
@@ -43,9 +41,10 @@ elseif(APPLE)
     platform/macos/main.cpp
     platform/macos/platform.cpp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Hydration emits a shared desktop adapter under platform/macos.
   set(PSPRECOMP_PLATFORM
-    platform/linux/main.cpp
-    platform/linux/platform.cpp)
+    platform/macos/main.cpp
+    platform/macos/platform.cpp)
 else()
   message(FATAL_ERROR "No native platform adapter for ${CMAKE_SYSTEM_NAME}")
 endif()
@@ -92,7 +91,7 @@ set_target_properties(rengoku PROPERTIES
   BUILD_RPATH "$ORIGIN/.support/sdk/usr/lib"
   INSTALL_RPATH "$ORIGIN/.support/sdk/usr/lib")
 target_include_directories(rengoku PRIVATE
-  . include src/generated patches platform)
+  . include src/generated patches platform platform/linux)
 target_link_libraries(rengoku PRIVATE RengokuRuntime)
 if(WIN32)
   set_target_properties(rengoku PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -130,15 +129,4 @@ endif()
 
 if(COMMAND rengoku_runtime_deploy)
   rengoku_runtime_deploy(rengoku)
-endif()
-
-if(RGL_BUILD_LAUNCHER)
-  add_executable(rengoku-launcher tools/launcher.cpp)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set_target_properties(rengoku-launcher PROPERTIES BUILD_RPATH "$ORIGIN/.support/sdk/usr/lib")
-    target_link_options(rengoku-launcher PRIVATE "-Wl,--disable-new-dtags")
-  endif()
-  qt_add_resources(rengoku-launcher launcher_art PREFIX "/" FILES tools/sentinel.png)
-  target_compile_features(rengoku-launcher PRIVATE cxx_std_20)
-  target_link_libraries(rengoku-launcher PRIVATE Qt6::Widgets)
 endif()

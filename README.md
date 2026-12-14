@@ -1,33 +1,35 @@
 # Rengoku Native Port
 
-An unofficial Linux compatibility project for *Rengoku: The Tower of Purgatory* on PSP. This repository contains the native Qt launcher, original launcher artwork, the game build configuration, the Linux command line option parser, and tools for local packaging and controller diagnostics.
+An independent native Linux compatibility project for the PSP game *Rengoku: The Tower of Purgatory*. The repository contains the Qt launcher, PSPrism recompiler source, Linux runtime and build configuration.
 
-## Build the launcher
+## Build on CachyOS x86_64
 
-On Linux, install a C++20 compiler, CMake, Ninja, and the Qt 6 Widgets development package (Qt 6.5 or newer). On CachyOS, the relevant packages are `gcc`, `cmake`, `ninja`, and `qt6-base`.
-
-```sh
-cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/launcher
-./build/launcher/rengoku-launcher
-```
-
-The launcher can open on its own. Its **Build** and **Run** buttons need the local game workspace described below.
-
-## Local game build
-
-A full build needs a user supplied ISO and a prepared private port workspace. The public `game/` directory contains the CMake configuration and the disc manifest for the US release (`ULUS10013`). The private workspace supplies the Linux import adapter, the compatible runtime, and the sources and assets generated locally from the ISO. This public checkout alone cannot build the game.
-
-The launcher calls PSPrism to hydrate the local project, configures CMake and Ninja, and builds the native executable beside the launcher. The resulting executable and its data files are for local use. In a prepared builder installation, open **Rengoku Launcher**, choose your ISO, click **Build**, then use **Run** for subsequent sessions.
-
-For maintainers with a complete private workspace on CachyOS x86_64, `tools/package-source.py` assembles the local launcher and SDK. Pass the private workspace root and the launcher compiled above:
+Install the development packages:
 
 ```sh
-python3 tools/package-source.py /path/to/private/workspace --launcher build/launcher/rengoku-launcher
+sudo pacman -S --needed git base-devel cmake ninja qt6-base sdl2-compat libglvnd ffmpeg xxhash openssl zlib pkgconf
 ```
 
-The workspace must have the existing `generated/rengoku` layout and local `toolchain/psprism` and `toolchain/pspdecrypt` builds or sources as required by the packager. The script uses installed packages through `pacman` and `pactree`. Its output goes into the private workspace's `dist/` directory.
+Clone this repository and prepare the launcher:
 
-## Repository scope
+```sh
+git clone https://github.com/NeonLightning/rengoku-native-port.git
+cd rengoku-native-port
+./tools/prepare-linux.sh
+"./build/Rengoku-Launcher/Rengoku Launcher"
+```
 
-The game title identifies the compatibility target. This project is independent of the game's rights holders. Supply your own PSP disc image. The public repository excludes disc images, game code, generated translations, import tables extracted from the executable, game assets, compiled game binaries, save states, and reverse engineering dumps. Licensing and credits are documented in [LICENSING.md](LICENSING.md).
+The preparation script builds PSPrism and the launcher. It fetches and builds the pinned revision of [pspdecrypt](https://github.com/John-K/pspdecrypt) under `build/`. To use more compile jobs, set `JOBS` when running the script.
+
+Choose your own ISO of the US PSP release (disc ID `ULUS10013`) and click **Build**. PSPrism generates the game translation, import dispatch and relocation data from that ISO on your computer. The launcher then builds the native executable alongside itself. Click **Run** for subsequent sessions. Use **Build log** if a step fails. Use **Play tutorial video** to watch the optional tutorial movie.
+
+The actual game build uses your installed system packages and graphics drivers. The legacy portable builder packager in `tools/package-source.py` is for maintainers with the older private workspace layout. It is not needed for the procedure above.
+
+## Project layout
+
+- `launcher/` contains the Qt front end and original artwork.
+- `game/` contains the disc manifest, CMake configuration and native launch options.
+- `toolchain/psprism/` contains the Linux runtime and a modified snapshot of [PSPrism](https://github.com/anthonyhfm/psprism).
+- `tools/` contains the Linux setup script and controller diagnostic utility.
+
+The checkout contains no PSP disc images, game assets, generated translations, game binaries or reverse engineering dumps. All files generated from the ISO stay under the ignored `build/` directory. The game and its title belong to their respective rights holders. See [LICENSING.md](LICENSING.md) for source licensing and attribution.
