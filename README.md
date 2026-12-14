@@ -2,19 +2,32 @@
 
 An independent native Linux and Windows compatibility project for the PSP game *Rengoku: The Tower of Purgatory*. The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
 
-## Download the builder
+## Download and play
 
-Download the bundle for your platform from [GitHub Releases](https://github.com/NeonLightning/rengoku/releases). Extract the complete folder to a writable location, open **Rengoku Launcher**, and select your own US PSP ISO (disc ID `ULUS10013`). Click **Build** once and use **Run** for subsequent sessions. The release bundles include the compiler and SDK. The Linux bundle targets CachyOS x86_64, and the Windows bundle targets Windows x64.
+The [v0.2.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.2.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
 
-## Build on CachyOS x86_64
+| Platform | Download | Open after extracting |
+| --- | --- | --- |
+| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/rengoku-builder-v0.2.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
+| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/rengoku-builder-v0.2.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
 
-Install the development packages:
+1. Extract the entire archive into a writable folder.
+2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
+3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
+
+The launcher builds the game locally and puts the executable beside itself. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/SHA256SUMS.txt) to verify the downloads.
+
+The Linux builder was tested on CachyOS. The Windows OpenGL builder was tested under Wine on CachyOS.
+
+## Build from source on CachyOS x86_64
+
+Install the development packages with Pacman.
 
 ```sh
 sudo pacman -S --needed git base-devel cmake ninja qt6-base sdl2-compat libglvnd ffmpeg xxhash openssl zlib pkgconf
 ```
 
-Clone this repository and prepare the launcher:
+Clone the repository and prepare the launcher.
 
 ```sh
 git clone https://github.com/NeonLightning/rengoku.git
@@ -25,11 +38,11 @@ cd rengoku
 
 The preparation script builds PSPrism and the launcher. It fetches and builds the pinned revision of [pspdecrypt](https://github.com/John-K/pspdecrypt) under `build/`. To use more compile jobs, set `JOBS` when running the script.
 
-Choose your own ISO of the US PSP release (disc ID `ULUS10013`) and click **Build**. PSPrism generates the game translation, import dispatch and relocation data from that ISO on your computer. The launcher then builds the native executable alongside itself. Click **Run** for subsequent sessions. Use **Build log** if a step fails. Use **Play tutorial video** to watch the optional tutorial movie.
+With the ISO selected, **Build** generates the game translation, import dispatch, and relocation data before compiling the native executable. **Play tutorial video** enables the optional tutorial movie.
 
 Source builds use installed system packages and graphics drivers. On CachyOS, `./build.sh --package-linux` prepares and packages the portable Linux builder without an ISO. It also needs `pacman-contrib` for `pactree`.
 
-To build the game from a terminal without opening the launcher:
+Pass the ISO path to build the game from a terminal.
 
 ```sh
 JOBS=8 ./build.sh "/path/to/your disc.iso"
@@ -56,11 +69,9 @@ launcher uses the same options and artwork as on Linux and starts the local
 OpenGL `rengoku.exe`. The output includes files from your disc and is for
 local use.
 
-The Windows build includes a portable MinGW-w64 compiler, CMake, Ninja,
-SDL2, FFmpeg, and the ISO helpers under `.support/`. On Windows, select the
-ISO, click **Build** once, and click **Run** once it finishes. The bundled
-tools work without changes to Windows `PATH` or a separate SDK installation.
-If you cross-build without supplying Qt, use `Run Rengoku.cmd`.
+The packaged Windows builder includes MinGW-w64, CMake, Ninja, SDL2, FFmpeg,
+and the ISO tools under `.support/`. If you cross-build without supplying Qt,
+use `Run Rengoku.cmd`.
 
 To prepare and package a Windows builder without an ISO, run these commands
 on CachyOS. Packaging requires Python 3, tar with zstd support, and zip.
