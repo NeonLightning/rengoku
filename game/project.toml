@@ -1,0 +1,11 @@
+format_version = 1
+display_name = "Rengoku: The Tower of Purgatory"
+project_name = "rengoku"
+disc_id = "ULUS10013"
+input_kind = "iso"
+executable = "PSP_GAME/SYSDIR/EBOOT.BIN"
+sfo = "PSP_GAME/PARAM.SFO"
+decryption_backend = ""
+code_map = ""
+psp_recompile_mode = "full"
+disc_extracted = true
