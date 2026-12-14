@@ -22,8 +22,9 @@ void sceIoOpen(Implementation& implementation, psprecomp::State& state) {
         std::error_code ignored;
         std::filesystem::create_directories(resolved.parent_path(), ignored);
       }
+      const auto flags = host_open_flags(state.gpr[5]);
       auto descriptor =
-          host_file::open(resolved, host_open_flags(state.gpr[5]),
+          host_file::open(resolved, flags,
                           static_cast<int>(state.gpr[6]));
       if (descriptor >= 0 && raw_disc) {
         const auto end = host_file::seek(descriptor, 0, SEEK_END);
@@ -46,6 +47,8 @@ void sceIoOpen(Implementation& implementation, psprecomp::State& state) {
         std::lock_guard lock(implementation.io_mutex);
         const auto psp_descriptor = implementation.next_file++;
         implementation.files.emplace(psp_descriptor, descriptor);
+        implementation.open_file_info.emplace(
+            psp_descriptor, Implementation::OpenFileInfo{resolved, flags});
         if (raw_disc)
           implementation.file_views.emplace(psp_descriptor, *raw_disc_view);
         if (whole_disc)

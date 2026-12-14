@@ -9,9 +9,9 @@
 #include <vector>
 #include <cstdlib>
 #include <cstring>
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
 #define XXH_INLINE_ALL
-#include <xxhash.h>
+#include "../../third_party/xxhash/xxhash.h"
 #undef XXH_INLINE_ALL
 #endif
 
@@ -28,7 +28,7 @@ inline std::uint64_t stable_content_hash(std::span<const std::uint8_t> bytes) {
 
 // Runtime-only cache keys may change independently of persisted state identities.
 inline std::uint64_t content_hash(std::span<const std::uint8_t> bytes) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
   static const bool legacy = [] {
     const auto* value=std::getenv("RGL_TEXTURE_HASH");
     return value && std::strcmp(value,"fnv")==0;

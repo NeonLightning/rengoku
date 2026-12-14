@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -28,6 +29,7 @@ struct DecodedTexture {
   std::uint64_t content_hash{};
   std::uint64_t source_hash{};
   std::size_t source_size{};
+  std::optional<std::uint32_t> verified_submission;
 };
 
 using TextureKey = std::array<std::uint32_t, 12>;

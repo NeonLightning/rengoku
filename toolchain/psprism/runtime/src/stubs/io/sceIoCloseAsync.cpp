@@ -9,6 +9,7 @@ void sceIoCloseAsync(Implementation& implementation, psprecomp::State& state) {
       return;
     host_descriptor = found->second;
     implementation.files.erase(found);
+    implementation.open_file_info.erase(psp_descriptor);
     implementation.file_views.erase(psp_descriptor);
     implementation.sector_files.erase(psp_descriptor);
   }

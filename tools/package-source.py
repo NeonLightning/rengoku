@@ -1,37 +1,41 @@
 #!/usr/bin/env python3
-"""Assemble a local Rengoku builder from a private workspace on CachyOS x86_64."""
+"""Assemble a local Rengoku builder from the public source checkout on CachyOS x86_64."""
 from pathlib import Path
 import argparse, tempfile, os, shutil, subprocess, tarfile, time
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('workspace', type=Path, help='Private port workspace with the complete build inputs')
-parser.add_argument('--launcher', required=True, type=Path, help='Path to the compiled Qt launcher')
+parser.add_argument('--output', type=Path, help='Output .tar.gz file')
 args = parser.parse_args()
-ROOT = args.workspace.resolve()
-launcher = args.launcher.resolve()
-for relative in ('generated/rengoku/project.toml', 'generated/rengoku/runtime/CMakeLists.txt',
-                 'toolchain/psprism/Makefile', 'toolchain/pspdecrypt/pspdecrypt'):
- if not (ROOT / relative).is_file():
-  parser.error(f'Private workspace is missing {relative}')
-if not launcher.is_file() or not os.access(launcher, os.X_OK):
- parser.error('--launcher must point to a built executable')
-OUT=ROOT/'dist'; OUT.mkdir(exist_ok=True)
-scratch=tempfile.TemporaryDirectory(prefix='rengoku-builder-')
-stage=Path(scratch.name)
-exclude={'.git','build','dist','disc','original','.psprecomp','.refract','.runtime','refract','states','logs','ms0','__pycache__','.pid','ENV VALUES.md'}
-for rel in ('LICENSE','generated/rengoku','toolchain/psprism','toolchain/pspdecrypt'):
- src=ROOT/rel
- if not src.exists(): continue
- dst=stage/('.support/game' if rel=='generated/rengoku' else '.support/toolchain/psprism' if rel=='toolchain/psprism' else '.support/toolchain/pspdecrypt' if rel=='toolchain/pspdecrypt' else rel)
- if src.is_dir():
-  for item in src.rglob('*'):
-   if not item.is_file(): continue
-   parts=item.relative_to(src).parts
-   if any(x in exclude for x in parts): continue
-   if rel=='generated/rengoku' and (parts[:2]==('src','generated') or parts[0] in {'disc','original'}): continue
-   if item.name=='pspdecrypt' or (parts != ('tools','sentinel.png') and item.suffix.lower() in {'.o','.a','.iso','.rgs','.prx','.pbp','.elf','.bin','.png','.jpg','.jpeg','.wav','.mp3','.mp4','.m4v'}): continue
-   target=dst/item.relative_to(src); target.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(item,target,follow_symlinks=False)
- else:
-  dst.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(src,dst)
+ROOT = Path(__file__).resolve().parent.parent
+build = ROOT / 'build'
+prepared = build / 'Rengoku-Launcher'
+archive = (args.output or ROOT / 'dist' /
+           ('rengoku-builder-linux-' + time.strftime('%Y%m%d') + '.tar.gz')).resolve()
+archive.parent.mkdir(parents=True, exist_ok=True)
+subprocess.run([str(ROOT / 'tools/prepare-linux.sh')], check=True)
+
+scratch = tempfile.TemporaryDirectory(prefix='rengoku-builder-')
+stage = Path(scratch.name)
+support = stage / '.support'
+game = support / 'game'
+(game / 'platform/linux').mkdir(parents=True)
+for name in ('CMakeLists.txt', 'Makefile', 'project.toml', 'platform/linux/launch_options.hpp'):
+    shutil.copy2(ROOT / 'game' / name, game / name)
+for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md'):
+    shutil.copy2(ROOT / name, stage / name)
+shutil.copytree(prepared / '.support/bin', support / 'bin')
+shutil.copytree(prepared / '.support/toolchain/psprism',
+                support / 'toolchain/psprism')
+shutil.copytree(support / 'toolchain/psprism/runtime', game / 'runtime')
+shutil.copytree(support / 'toolchain/psprism/include', game / 'include')
+shutil.copy2(prepared / 'Rengoku Launcher', stage / 'Rengoku Launcher')
+decrypt_source = support / 'toolchain/pspdecrypt'
+decrypt_source.mkdir()
+with subprocess.Popen(['git', '-C', str(build / 'pspdecrypt'), 'archive', 'HEAD'],
+                      stdout=subprocess.PIPE) as source:
+    subprocess.run(['tar', '-x', '-C', str(decrypt_source)],
+                   stdin=source.stdout, check=True)
+    if source.wait():
+        raise SystemExit('Could not archive the PSP decryptor source')
 
 # Carry the installed build stack under .support/sdk. This targets CachyOS x86_64.
 required=['gcc','cmake','ninja','qt6-base','sdl2-compat','ffmpeg','xxhash','openssl','zlib','pkgconf','binutils']
@@ -42,6 +46,14 @@ for pkg in required:
  if r.returncode: raise SystemExit(f'Cannot resolve installed SDK package {pkg}: {r.stderr}')
  packages.update(r.stdout.split())
 listing=subprocess.run(['pacman','-Qlq',*sorted(packages)],text=True,capture_output=True,check=True)
+package_versions = subprocess.check_output(['pacman', '-Q', *sorted(packages)], text=True)
+(stage / 'SDK-SOURCES.txt').write_text(
+    'Installed CachyOS/Arch x86_64 packages used in this SDK.\n'
+    'Build recipes: https://github.com/CachyOS/CachyOS-PKGBUILDS\n'
+    'Arch package recipes: https://gitlab.archlinux.org/archlinux/packaging/packages\n'
+    'License notices are in .support/sdk/usr/share/licenses.\n\n'
+    + package_versions)
+
 sdk=stage/'.support/sdk'; selected=set()
 roots=('/usr/bin/','/usr/include/','/usr/lib/','/usr/share/cmake/','/usr/share/qt6/','/usr/share/pkgconfig/','/usr/share/licenses/','/usr/share/glib-2.0/schemas/')
 for raw in listing.stdout.splitlines():
@@ -106,14 +118,6 @@ sdk_env['PKG_CONFIG_SYSROOT_DIR']=str(sdk)
 sdk_env['CMAKE_PREFIX_PATH']=str(sdk/'usr')
 sdk_env['CMAKE_INCLUDE_PATH']=str(sdk/'usr/include')
 sdk_env['CMAKE_LIBRARY_PATH']=str(sdk/'usr/lib')
-subprocess.run(['make','-C',str(ROOT/'toolchain/psprism'),'psprism','-j4'],check=True)
-bin_dir=stage/'.support/bin'; bin_dir.mkdir(parents=True,exist_ok=True); shutil.copy2(launcher,stage/'Rengoku Launcher')
-psp=ROOT/'toolchain/pspdecrypt/pspdecrypt'
-if not psp.is_file(): raise SystemExit('Build toolchain/pspdecrypt/pspdecrypt first')
-shutil.copy2(psp,bin_dir/'pspdecrypt'); (bin_dir/'pspdecrypt').chmod(0o755)
-psprism=ROOT/'toolchain/psprism/build/bin/psprism'
-if not psprism.is_file(): raise SystemExit('Build toolchain/psprism/build/bin/psprism first')
-shutil.copy2(psprism,bin_dir/'psprism'); (bin_dir/'psprism').chmod(0o755)
 prebuilt=stage/'.support/prebuilt'; prebuilt.mkdir(parents=True,exist_ok=True)
 runtime_build=stage/'.support/runtime-build'
 subprocess.run([str(sdk/'usr/bin/cmake'),'-S',str(stage/'.support/game/runtime'),'-B',str(runtime_build),'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DRGL_DESKTOP_DIALOGS=OFF'],env=sdk_env,check=True)
@@ -121,8 +125,6 @@ subprocess.run([str(sdk/'usr/bin/cmake'),'--build',str(runtime_build),'--target'
 for lib in ('libRengokuRuntime.a','librengoku_atrac.a'):
  shutil.copy2(runtime_build/lib,prebuilt/lib)
 shutil.rmtree(runtime_build)
-project=stage/'.support/game/project.toml'
-if project.exists(): project.write_text(chr(10).join(x for x in project.read_text().splitlines() if not x.startswith(('input_sha256 =','executable_sha256 =')))+chr(10))
 (stage/'README.txt').write_text('''Rengoku Launcher
 
 1. Extract this folder and run Rengoku Launcher.
@@ -130,7 +132,7 @@ if project.exists(): project.write_text(chr(10).join(x for x in project.read_tex
 3. The built game appears beside the launcher as ./rengoku.
 4. Click Run for later sessions; rebuild only after changing the ISO or source.
 
-The hidden .support folder contains the native build SDK, prebuilt runtime libraries, PSPrism, game source, and standalone PSP decryption tool. Build creates ./rengoku from your ISO. This archive was built from a private workspace for local use.
+The hidden .support folder contains the native build SDK, prebuilt runtime libraries, PSPrism, game source, and standalone PSP decryption tool. Build creates ./rengoku from your ISO. The ISO is supplied by the player.
 ''')
 (stage/'BUILD-REQUIREMENTS.txt').write_text('''Build tools and libraries are bundled for CachyOS x86_64; no compiler, CMake,
 Qt development kit, SDL development kit, FFmpeg development kit, or package
@@ -140,7 +142,6 @@ still needs a Linux graphical session and working OpenGL/Mesa or vendor GPU
 drivers. PPSSPP is not required. pspdecrypt licensing and source are included
 under .support/toolchain/pspdecrypt.
 ''')
-archive=OUT/('rengoku-builder-linux-'+time.strftime('%Y%m%d')+'.tar.gz')
 stage.chmod(0o755)
 with tarfile.open(archive.with_suffix('.partial'),'w:gz',compresslevel=6) as tf: tf.add(stage,arcname='Rengoku-Launcher')
 archive.with_suffix('.partial').replace(archive)

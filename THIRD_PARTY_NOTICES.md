@@ -39,6 +39,12 @@ The following bundled headers carry a different explicit license notice:
 The top-level `LICENSE` contains the GNU GPL version 3 text. Preserve all
 in-file copyright and license notices when redistributing these headers.
 
+## xxHash
+
+The runtime uses the original header-only xxHash 0.8.4 implementation for
+transient texture and framebuffer hashes. Its BSD 2-Clause license and
+copyright notice are included in `toolchain/psprism/runtime/third_party/xxhash/xxhash.h`.
+
 ## Dependencies not vendored by psprism
 
 The Linux setup fetches and builds a pinned revision of [pspdecrypt](https://github.com/John-K/pspdecrypt) in the ignored build directory. See its LICENSE.TXT for distribution terms. PSPrism can also use a separately installed PPSSPP build for supported PSP decryption. PPSSPP is licensed under GNU GPL version 2 or later. PSPSDK is a separately installed toolchain for

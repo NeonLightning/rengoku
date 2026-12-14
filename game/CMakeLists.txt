@@ -51,7 +51,8 @@ endif()
 
 option(RGL_USE_FFMPEG "Enable FFmpeg-backed PSMF/H.264 decoding" ON)
 set(RGL_PREBUILT_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../prebuilt")
-if(EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/libRengokuRuntime.a" AND
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
+   EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/libRengokuRuntime.a" AND
    EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/librengoku_atrac.a")
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
@@ -77,8 +78,12 @@ if(EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/libRengokuRuntime.a" AND
   if(RGL_DESKTOP_DIALOGS)
     target_link_libraries(RengokuRuntime INTERFACE Qt6::Widgets)
   endif()
-else()
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/runtime/CMakeLists.txt")
   add_subdirectory(runtime)
+else()
+  add_subdirectory(build/psprism-runtime runtime)
+  target_include_directories(RengokuRuntime PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endif()
 add_executable(rengoku
   ${PSPRECOMP_GENERATED}
@@ -93,9 +98,6 @@ set_target_properties(rengoku PROPERTIES
 target_include_directories(rengoku PRIVATE
   . include src/generated patches platform platform/linux)
 target_link_libraries(rengoku PRIVATE RengokuRuntime)
-if(WIN32)
-  set_target_properties(rengoku PROPERTIES WIN32_EXECUTABLE TRUE)
-endif()
 if(MSVC)
   target_compile_options(rengoku PRIVATE /W4 /EHsc /permissive-)
   target_compile_definitions(rengoku PRIVATE _CRT_SECURE_NO_WARNINGS)

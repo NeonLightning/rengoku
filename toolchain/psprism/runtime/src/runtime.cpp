@@ -31,6 +31,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -677,7 +678,12 @@ struct Runtime::Implementation {
   std::vector<std::uint8_t> volatile_memory;
   Configuration configuration;
   std::unordered_set<std::string> warned;
+  struct OpenFileInfo {
+    std::filesystem::path path;
+    int flags{};
+  };
   std::unordered_map<int, int> files;
+  std::unordered_map<int, OpenFileInfo> open_file_info;
   std::unordered_map<int, io_state::FileView> file_views;
   std::unordered_set<int> sector_files;
   std::unordered_map<int, std::int64_t> async_results;
@@ -1250,7 +1256,7 @@ constexpr bool is_non_yielding_stub(std::string_view name) {
 } // namespace pspsdk
 
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
 #include "checkpoint_storage.inc"
 #endif
 
@@ -1280,7 +1286,7 @@ void Runtime::set_verbose(bool enabled) {
 
 void Runtime::configure(std::uint8_t* memory, std::size_t size,
                         std::uint32_t base, Configuration configuration) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
   checkpoint::guest_image_hash = ge::stable_content_hash(std::span(memory,configuration.image_size));
 #endif
   implementation_->memory = memory;

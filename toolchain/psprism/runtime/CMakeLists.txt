@@ -46,18 +46,18 @@ if(APPLE)
     "-framework Metal"
     "-framework MetalKit")
 elseif(WIN32)
+  find_package(SDL2 CONFIG REQUIRED)
   list(APPEND RGL_SOURCES
     src/host/windows.cpp
-    src/host/windows_frontend.cpp)
-  set(RGL_PLATFORM_LIBRARIES
-    d3d11
-    dxgi
-    d3dcompiler
-    xaudio2_9
-    xinput9_1_0
-    user32
-    shell32
-    ole32)
+    src/host/linux_frontend.cpp)
+  set(RGL_PLATFORM_LIBRARIES SDL2::SDL2 opengl32 xaudio2_9 user32 shell32 ole32)
+  get_target_property(_rgl_sdl_dll SDL2::SDL2 IMPORTED_LOCATION)
+  if(NOT _rgl_sdl_dll)
+    get_target_property(_rgl_sdl_dll SDL2::SDL2 IMPORTED_LOCATION_RELEASE)
+  endif()
+  if(_rgl_sdl_dll)
+    set_property(GLOBAL APPEND PROPERTY RGL_WINDOWS_RUNTIME_FILES "${_rgl_sdl_dll}")
+  endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
@@ -181,7 +181,7 @@ function(rengoku_runtime_deploy target)
         --no-translations "$<TARGET_FILE:${target}>"
       COMMENT "Deploying Qt runtime for ${target}")
   endif()
-  if(WIN32 AND RGL_USE_FFMPEG)
+  if(WIN32)
     get_property(_RGL_RUNTIME_FILES GLOBAL PROPERTY
       RGL_WINDOWS_RUNTIME_FILES)
     list(REMOVE_DUPLICATES _RGL_RUNTIME_FILES)

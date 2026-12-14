@@ -27,6 +27,11 @@ void execute_ge_list(Implementation& implementation, psprecomp::State& state,
     auto call_stack = std::move(list.call_stack);
     call_stack.reserve(64U);
     auto& texture_cache = graphics.texture_cache;
+    std::optional<std::uint64_t> cached_palette_hash;
+    // GE lists run synchronously while the calling guest owns execution.
+    // Other guest threads cannot write textures until the list returns.
+    // Keep per-draw validation on any route without that guarantee.
+    const bool can_reuse_validation = guest_execution_locked;
     std::vector<std::uint32_t> vertex_indices;
     vertex_indices.reserve(4096U);
     auto program_counter = start_address;
@@ -122,6 +127,7 @@ void execute_ge_list(Implementation& implementation, psprecomp::State& state,
           if (!std::equal(source, source + clut_bytes,
                           graphics.clut.begin())) {
             std::copy_n(source, clut_bytes, graphics.clut.begin());
+            cached_palette_hash.reset();
             ++graphics.texture_generation;
             // Palette contents are part of the decode-cache key. Switching
             // back to a previously used palette can reuse its decoded image.
@@ -250,8 +256,12 @@ void execute_ge_list(Implementation& implementation, psprecomp::State& state,
                                 std::max<int>(mip_bias, 0) / 16))
                       : 0U;
               const auto pixel_format = graphics.commands[0xc3U] & 0xfU;
-              const auto palette_hash = pixel_format >= 4U && pixel_format <= 7U
-                  ? ge::content_hash(std::span(graphics.clut)) : 0ULL;
+              std::uint64_t palette_hash = 0;
+              if (pixel_format >= 4U && pixel_format <= 7U) {
+                if (!cached_palette_hash)
+                  cached_palette_hash = ge::content_hash(std::span(graphics.clut));
+                palette_hash = *cached_palette_hash;
+              }
               const TextureKey texture_key{
                   graphics.commands[0x1eU], graphics.commands[0xc2U],
                   graphics.commands[0xc3U], graphics.commands[0xc5U],
@@ -265,14 +275,18 @@ void execute_ge_list(Implementation& implementation, psprecomp::State& state,
               auto cached_texture = texture_cache.find(texture_key);
               if (cached_texture != texture_cache.end()) {
                 const auto& cached = cached_texture->second;
-                const auto* source = cached.source_size == 0U ? nullptr
-                    : psprecomp::mapped_address(state, cached.address,
+                if (!cached.pixels ||
+                    !can_reuse_validation ||
+                    cached.verified_submission != submission) {
+                  const auto* source = cached.source_size == 0U ? nullptr
+                      : psprecomp::mapped_address(state, cached.address,
                                                  cached.source_size);
-                if (source == nullptr || !cached.pixels ||
-                    ge::content_hash(std::span(source, cached.source_size)) !=
-                        cached.source_hash) {
-                  texture_cache.erase(cached_texture);
-                  cached_texture = texture_cache.end();
+                  if (source == nullptr || !cached.pixels ||
+                      ge::content_hash(std::span(source, cached.source_size)) !=
+                          cached.source_hash) {
+                    texture_cache.erase(cached_texture);
+                    cached_texture = texture_cache.end();
+                  }
                 }
               }
               if (cached_texture == texture_cache.end()) {
@@ -290,6 +304,8 @@ void execute_ge_list(Implementation& implementation, psprecomp::State& state,
                                          texture_start)
                                          .count();
               }
+              if (can_reuse_validation)
+                cached_texture->second.verified_submission = submission;
               auto texture = cached_texture->second;
               const auto material_color =
                   (graphics.commands[0x55U] & 0x00ffffffU) |

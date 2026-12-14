@@ -228,7 +228,7 @@ IsoImage::IsoImage(std::filesystem::path path) : path_(std::move(path)) {
   }
   std::sort(entries_.begin(), entries_.end(),
             [](const IsoEntry &left, const IsoEntry &right) {
-              return left.path.native() < right.path.native();
+              return left.path.generic_string() < right.path.generic_string();
             });
 }
 
@@ -243,9 +243,9 @@ std::optional<IsoEntry> IsoImage::find(std::string_view path) const {
   const auto found = std::lower_bound(
       entries_.begin(), entries_.end(), wanted,
       [](const IsoEntry &entry, std::string_view value) {
-        return entry.path.native() < value;
+        return entry.path.generic_string() < value;
       });
-  if (found != entries_.end() && found->path.native() == wanted) {
+  if (found != entries_.end() && found->path.generic_string() == wanted) {
     return *found;
   }
   return std::nullopt;

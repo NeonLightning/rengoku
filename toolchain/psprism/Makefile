@@ -76,7 +76,13 @@ ATRAC_SRCS := \
 
 ATRAC_OBJS := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(ATRAC_SRCS))
 
+ifneq ($(findstring mingw,$(shell $(CXX) -dumpmachine)),)
+TARGET_PSPRISM := $(BIN_DIR)/psprism.exe
+PSPRISM_PLATFORM_LIBS :=
+else
 TARGET_PSPRISM := $(BIN_DIR)/psprism
+PSPRISM_PLATFORM_LIBS := -ldl
+endif
 
 # Test targets
 TEST_RUNNERS := \
@@ -108,7 +114,7 @@ psprism: $(TARGET_PSPRISM)
 
 $(TARGET_PSPRISM): $(PSPRISM_OBJS) | $(BIN_DIR)
 	@mkdir -p $(dir $@)
-	$(CXX) $(COMMON_FLAGS) $^ -ldl -o $@
+	$(CXX) $(COMMON_FLAGS) $^ $(PSPRISM_PLATFORM_LIBS) -o $@
 
 # Object file pattern rules
 $(OBJ_DIR)/src/%.o: src/%.cpp

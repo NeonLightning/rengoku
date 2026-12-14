@@ -185,9 +185,12 @@ static std::unique_ptr<checkpoint::Image> capture_checkpoint(Implementation& i) 
   s.channels=audio_state::channels();s.output2=audio_state::output2();s.controls=ctrl_state::settings();s.sas=sas_state::cores();
   for(auto& [id,fd]:i.files) {
     checkpoint::OpenFile f;
-    f.flags=fcntl(fd,F_GETFL);
-    if(f.flags<0 || (f.flags&O_ACCMODE)!=O_RDONLY)throw std::runtime_error("close writable guest files before saving");
-    f.path=std::filesystem::read_symlink("/proc/self/fd/"+std::to_string(fd));
+    const auto info=i.open_file_info.find(id);
+    if(info==i.open_file_info.end() ||
+       (info->second.flags & (O_WRONLY | O_RDWR)) != 0)
+      throw std::runtime_error("close writable guest files before saving");
+    f.flags=O_RDONLY;
+    f.path=std::filesystem::absolute(info->second.path);
     f.offset=host_file::seek(fd,0,SEEK_CUR);
     f.size=std::filesystem::file_size(f.path);
     if(f.offset<0)throw std::runtime_error("unseekable guest file");
@@ -222,6 +225,39 @@ static std::unique_ptr<checkpoint::Image> read_checkpoint(const std::filesystem:
   if(s->runtime->scratchpad.size()!=i.scratchpad.size()||s->runtime->video_memory.size()!=i.video_memory.size()||s->runtime->volatile_memory.size()!=i.volatile_memory.size())throw std::runtime_error("invalid memory region size");
   return s;
 }
+// Version 3 checkpoints store absolute host paths. Rebase recognizable
+// disc and memory stick paths onto the current workspace when restoring.
+static std::filesystem::path checkpoint_path(
+    const Implementation& i, const std::filesystem::path& saved) {
+  if (saved.empty()) return saved;
+  auto portable = saved;
+#ifndef _WIN32
+  // Windows drive paths may contain backslashes, which are ordinary
+  // filename characters on POSIX.
+  auto text = saved.string();
+  if (text.size() > 2 && text[1] == ':' && text[2] == '\\') {
+    std::replace(text.begin(), text.end(), '\\', '/');
+    portable = text;
+  }
+#endif
+  if (portable == i.disc_image ||
+      (portable.filename() == "disc.iso" &&
+       portable.parent_path().filename() == "original"))
+    return i.disc_image;
+  for (auto it=portable.begin(); it!=portable.end(); ++it) {
+    if (*it!="disc" && *it!="ms0") continue;
+    auto path = *it=="disc" ? i.configuration.disc_root
+                           : i.configuration.writable_root;
+    for (auto suffix=std::next(it); suffix!=portable.end(); ++suffix) {
+      if (*suffix==".." || suffix->has_root_path())
+        throw std::runtime_error("invalid path in checkpoint");
+      path /= *suffix;
+    }
+    return path;
+  }
+  return saved;
+}
+
 static void apply_checkpoint(Implementation& i,checkpoint::Image& s,bool startup) {
   auto& d=*s.runtime;
   if(!startup) {
@@ -238,12 +274,22 @@ static void apply_checkpoint(Implementation& i,checkpoint::Image& s,bool startup
   }
   // Open and validate every external resource before touching the live state.
   std::unordered_map<int,int> opened;
+  std::unordered_map<int,Implementation::OpenFileInfo> opened_info;
+  d.current_directory=checkpoint_path(i,d.current_directory);
+  for (auto& [id,module]:d.modules)
+    module.path=checkpoint_path(i,module.path);
+  for (auto& [id,directory]:d.directories)
+    for (auto& entry:directory.entries)
+      entry=std::filesystem::directory_entry(checkpoint_path(i,entry.path()));
   try {
     for(auto& [id,f]:s.files) {
-      if(std::filesystem::file_size(f.path)!=f.size)throw std::runtime_error("saved guest file changed");
-      int fd=host_file::open(f.path,O_RDONLY,0);
+      const auto path=(d.file_views.contains(id)||d.sector_files.contains(id))
+          ? i.disc_image : checkpoint_path(i,f.path);
+      if(std::filesystem::file_size(path)!=f.size)throw std::runtime_error("saved guest file changed");
+      int fd=host_file::open(path,O_RDONLY,0);
       if(fd<0)throw std::runtime_error("cannot reopen guest file");
       opened.emplace(id,fd);
+      opened_info.emplace(id,Implementation::OpenFileInfo{path,O_RDONLY});
       if(host_file::seek(fd,f.offset,SEEK_SET)!=f.offset)throw std::runtime_error("cannot restore file position");
     }
   } catch(...) {for(auto [id,fd]:opened)host_file::close(fd);throw;}
@@ -297,6 +343,7 @@ static void apply_checkpoint(Implementation& i,checkpoint::Image& s,bool startup
   }
   for(auto [id,fd]:i.files)host_file::close(fd);
   i.files=std::move(opened);
+  i.open_file_info=std::move(opened_info);
   i.displayed_frames=d.displayed_frames.load();i.submitted_ge_lists=d.submitted_ge_lists.load();
   i.start_monotonic_microseconds=host::monotonic_microseconds()-s.elapsed;
   i.start_unix_seconds=d.start_unix_seconds;
@@ -331,7 +378,7 @@ bool Runtime::save_checkpoint(const std::filesystem::path& path) {
     {CheckpointBarrier barrier(*implementation_);image=capture_checkpoint(*implementation_);}
     write_checkpoint(path,*image);
     host::checkpoint_notification("Saved "+path.stem().string());
-    std::fprintf(stderr,"[savestate] saved %s (%zu guest threads)\n",path.c_str(),image->live.size());
+    std::fprintf(stderr,"[savestate] saved %s (%zu guest threads)\n",path.string().c_str(),image->live.size());
     return true;
   }catch(const std::exception& e){std::fprintf(stderr,"[savestate] save failed: %s\n",e.what());host::checkpoint_notification(std::string("Save failed: ")+e.what());return false;}
 }
@@ -341,7 +388,7 @@ bool Runtime::load_checkpoint(const std::filesystem::path& path,bool startup) {
     if(startup)apply_checkpoint(*implementation_,*image,true);
     else {CheckpointBarrier barrier(*implementation_);checkpoint_supported(*implementation_);apply_checkpoint(*implementation_,*image,false);}
     host::checkpoint_notification("Loaded "+path.stem().string());
-    std::fprintf(stderr,"[savestate] loaded %s\n",path.c_str());return true;
+    std::fprintf(stderr,"[savestate] loaded %s\n",path.string().c_str());return true;
   }catch(const std::exception& e){std::fprintf(stderr,"[savestate] load failed: %s\n",e.what());host::checkpoint_notification(std::string("Load failed: ")+e.what());return false;}
 }
 void Runtime::service_checkpoints() {
@@ -353,6 +400,6 @@ void Runtime::service_checkpoints() {
     std::string path;std::getline(f,path);f.close();std::filesystem::remove(request);
     if(path.empty())path=(dir/"slot1.rgs").string();
     const bool ok=std::string_view(action)=="save"?save_checkpoint(path):load_checkpoint(path);
-    std::ofstream(dir/(std::string(action)+".result"))<<(ok?"ok":"failed")<<'\n';
+    std::ofstream(dir/(std::string(action)+".result"),std::ios::binary)<<(ok?"ok":"failed")<<'\n';
   }
 }

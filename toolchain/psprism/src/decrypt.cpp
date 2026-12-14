@@ -10,6 +10,9 @@
 #include <iterator>
 #include <stdexcept>
 #include <string_view>
+#ifdef _WIN32
+#include <process.h>
+#endif
 
 
 namespace psprecomp {
@@ -29,16 +32,33 @@ std::vector<std::filesystem::path> decryptor_candidates() {
   }
   return result;
 }
+#ifndef _WIN32
 std::string shell_quote(const std::string &value) {
-#if defined(_WIN32)
-  std::string result = "\\\""; for (const char ch : value) { if (ch == '\\"') result += "\\\\"; result += ch; } return result + "\\\"";
+  std::string result = "'";
+  for (const char ch : value)
+    result += ch == '\'' ? "'\\''" : std::string(1, ch);
+  return result + "'";
+}
+#endif
+
+int run_decryptor(const std::filesystem::path &tool,
+                  const std::filesystem::path &input,
+                  const std::filesystem::path &output) {
+#ifdef _WIN32
+  // The CRT joins the arguments into a command line without adding quotes.
+  const auto executable = L'"' + tool.wstring() + L'"';
+  const auto output_option = L"\"--outfile=" + output.wstring() + L'"';
+  const auto input_option = L'"' + input.wstring() + L'"';
+  const wchar_t *const arguments[]{
+      executable.c_str(), output_option.c_str(), input_option.c_str(), nullptr};
+  return _wspawnv(_P_WAIT, tool.c_str(), arguments) == 0 ? 0 : 1;
 #else
-  std::string result = "'"; for (const char ch : value) result += ch == '\'' ? "'\\''" : std::string(1, ch); return result + "'";
+  return std::system((shell_quote(tool.string()) + " --outfile=" +
+                      shell_quote(output.string()) + " " +
+                      shell_quote(input.string())).c_str());
 #endif
 }
-int run_decryptor(const std::filesystem::path &tool, const std::filesystem::path &input, const std::filesystem::path &output) {
-  return std::system((shell_quote(tool.string()) + " --outfile=" + shell_quote(output.string()) + " " + shell_quote(input.string())).c_str());
-}
+
 
 
 } // namespace

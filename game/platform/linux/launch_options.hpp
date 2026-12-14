@@ -25,13 +25,27 @@ struct Options {
   // Existing backends consume these settings internally. Command-line parsing
   // is the public interface; stale launch-script environment defaults are reset.
   void apply() const {
-    for(const auto& [key,value]:settings) {
-      if(value) ::setenv(key.c_str(),value->c_str(),1);
-      else ::unsetenv(key.c_str());
-    }
-    if(mute) ::setenv("SDL_AUDIODRIVER","dummy",1);
-    else if(const auto* driver=std::getenv("SDL_AUDIODRIVER");
-            driver && std::strcmp(driver,"dummy")==0) ::unsetenv("SDL_AUDIODRIVER");
+    for (const auto& [key, value] : settings)
+      set_environment(key.c_str(), value ? value->c_str() : nullptr);
+#ifdef _WIN32
+    set_environment("RGL_MUTE", mute ? "1" : nullptr);
+#else
+    if (mute)
+      set_environment("SDL_AUDIODRIVER", "dummy");
+    else if (const auto* driver = std::getenv("SDL_AUDIODRIVER");
+             driver && std::strcmp(driver, "dummy") == 0)
+      set_environment("SDL_AUDIODRIVER", nullptr);
+#endif
+  }
+
+private:
+  static void set_environment(const char* key, const char* value) {
+#ifdef _WIN32
+    _putenv_s(key, value ? value : "");
+#else
+    if (value) ::setenv(key, value, 1);
+    else ::unsetenv(key);
+#endif
   }
 };
 inline Options parse(int argc,const char* const* argv) {

@@ -13,6 +13,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -57,6 +58,7 @@ struct AudioOutput {
       stop_locked();
       return false;
     }
+    if (std::getenv("RGL_MUTE") != nullptr) mastering->SetVolume(0.0F);
     WAVEFORMATEX format{};
     format.wFormatTag = WAVE_FORMAT_PCM;
     format.nChannels = 2U;

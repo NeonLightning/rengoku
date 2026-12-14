@@ -15,6 +15,7 @@
 #include <QProcessEnvironment>
 #include <QPushButton>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOptionFrame>
 #include <QUrl>
@@ -77,6 +78,14 @@ public:
     p.drawEllipse(QPointF(width() - (isChecked() ? 11 : 30), 18), 6, 6);
   }
 };
+
+static QString executableName(const QString &name) {
+#ifdef Q_OS_WIN
+  return name + ".exe";
+#else
+  return name;
+#endif
+}
 
 class Launcher final : public QWidget {
   Q_OBJECT
@@ -337,10 +346,20 @@ public:
       b->setCursor(Qt::PointingHandCursor);
     const bool built = QFileInfo(gameExecutable()).isExecutable();
     run_->setEnabled(built);
+    const auto missing = missingBuildTools();
+    if (!missing.isEmpty()) {
+      build_->setEnabled(false);
+      build_->setToolTip("Windows build tools required: " + missing.join(", "));
+    }
     run_->setProperty("primary", built);
     build_->setProperty("primary", !built);
-    status_->setText(built ? "Ready to run" : "Build once to enable Run");
-    (built ? run_ : build_)->setFocus();
+    status_->setText(built               ? "Ready to run"
+                     : missing.isEmpty() ? "Build once to enable Run"
+                                         : "Windows build tools required");
+    (built               ? static_cast<QWidget *>(run_)
+     : missing.isEmpty() ? static_cast<QWidget *>(build_)
+                         : static_cast<QWidget *>(iso_))
+        ->setFocus();
     connect(browse, &QPushButton::clicked, this, [this] {
       const auto p = QFileDialog::getOpenFileName(
           this, "Select your Rengoku PSP ISO", iso_->text(),
@@ -418,16 +437,18 @@ private:
   }
   QString psprismExecutable() const {
     const QDir app(QCoreApplication::applicationDirPath());
-    const auto packaged = QDir(bundleRoot()).filePath(".support/bin/psprism");
+    const auto packaged =
+        QDir(bundleRoot())
+            .filePath(".support/bin/" + executableName("psprism"));
     if (QFileInfo(packaged).isExecutable())
       return packaged;
-    const auto bundled = app.filePath("psprism");
+    const auto bundled = app.filePath(executableName("psprism"));
     if (QFileInfo(bundled).isExecutable())
       return bundled;
     QDir root(gameRoot());
     for (int i = 0; i < 6; ++i) {
-      const auto candidate =
-          root.filePath("toolchain/psprism/build/bin/psprism");
+      const auto candidate = root.filePath("toolchain/psprism/build/bin/" +
+                                           executableName("psprism"));
       if (QFileInfo(candidate).isExecutable())
         return candidate;
       if (!root.cdUp())
@@ -453,23 +474,27 @@ private:
     s.setValue("state", state_->currentText());
   }
   QString gameExecutable() const {
-    const auto adjacent = QDir(bundleRoot()).filePath("rengoku");
+    const auto adjacent =
+        QDir(bundleRoot()).filePath(executableName("rengoku"));
     if (QFileInfo(adjacent).isExecutable())
       return adjacent;
-    return gameRoot() + "/build/linux/rengoku";
+    return gameRoot() + "/" + buildDirectory() + "/" +
+           executableName("rengoku");
   }
   QString pspdecryptPath() const {
     const QDir app(QCoreApplication::applicationDirPath());
     const auto packaged =
-        QDir(bundleRoot()).filePath(".support/bin/pspdecrypt");
+        QDir(bundleRoot())
+            .filePath(".support/bin/" + executableName("pspdecrypt"));
     if (QFileInfo(packaged).isExecutable())
       return packaged;
-    const auto bundled = app.filePath("pspdecrypt");
+    const auto bundled = app.filePath(executableName("pspdecrypt"));
     if (QFileInfo(bundled).isExecutable())
       return bundled;
     QDir root(gameRoot());
     for (int i = 0; i < 6; ++i) {
-      const auto candidate = root.filePath("toolchain/pspdecrypt/pspdecrypt");
+      const auto candidate =
+          root.filePath("toolchain/pspdecrypt/" + executableName("pspdecrypt"));
       if (QFileInfo(candidate).isExecutable())
         return candidate;
       if (!root.cdUp())
@@ -477,7 +502,59 @@ private:
     }
     return {};
   }
+  QString buildDirectory() const {
+#ifdef Q_OS_WIN
+    // Keep CMake's native cache separate from the MinGW cross-build cache.
+    return windowsSdk().isEmpty() ? QStringLiteral("build/windows-native")
+                                  : QStringLiteral("build/windows-bundled");
+#else
+    return QStringLiteral("build/linux");
+#endif
+  }
+
+#ifdef Q_OS_WIN
+  QString windowsSdk() const {
+    const auto sdk = bundleRoot() + "/.support/sdk";
+    for (const QString &file :
+         {QStringLiteral("/bin/cmake.exe"), QStringLiteral("/bin/ninja.exe"),
+          QStringLiteral("/bin/g++.exe"),
+          QStringLiteral("/sdl2/lib/cmake/SDL2/sdl2-config.cmake"),
+          QStringLiteral("/ffmpeg/include/libavcodec/avcodec.h")}) {
+      if (!QFileInfo(sdk + file).isFile())
+        return {};
+    }
+    return sdk;
+  }
+#endif
+
+  QStringList missingBuildTools() const {
+    QStringList missing;
+#ifdef Q_OS_WIN
+    if (psprismExecutable().isEmpty())
+      missing << "psprism.exe";
+    if (pspdecryptPath().isEmpty())
+      missing << "pspdecrypt.exe";
+    if (windowsSdk().isEmpty()) {
+      for (const QString &tool :
+           {QStringLiteral("cmake.exe"), QStringLiteral("ninja.exe"),
+            QStringLiteral("g++.exe")}) {
+        if (QStandardPaths::findExecutable(tool).isEmpty())
+          missing << tool;
+      }
+      if (qEnvironmentVariableIsEmpty("FFMPEG_ROOT"))
+        missing << "FFMPEG_ROOT";
+    }
+#endif
+    return missing;
+  }
+
   void begin() {
+    const auto missing = missingBuildTools();
+    if (!missing.isEmpty()) {
+      QMessageBox::information(this, "Build tools required",
+                               missing.join(", "));
+      return;
+    }
     isoPath_ = QFileInfo(iso_->text()).absoluteFilePath();
     if (!QFileInfo(isoPath_).isFile()) {
       QMessageBox::critical(this, "ISO not found",
@@ -507,17 +584,31 @@ private:
     stage_ = 0;
     process_->setWorkingDirectory(gameRoot());
     auto env = QProcessEnvironment::systemEnvironment();
+    const auto root = QDir(bundleRoot()).filePath(".support/toolchain/psprism");
+    if (QFileInfo(root).isDir())
+      env.insert("PSPRECOMP_TOOLCHAIN_ROOT", root);
     const auto decryptor = pspdecryptPath();
     if (!decryptor.isEmpty())
       env.insert("PSPRECOMP_PSPDECRYPT", decryptor);
+#ifdef Q_OS_WIN
+    const auto sdk = windowsSdk();
+    if (!sdk.isEmpty())
+      env.insert("PATH", QDir::toNativeSeparators(sdk + "/bin") + ";" +
+                             env.value("PATH"));
+#endif
     process_->setProcessEnvironment(env);
     startStep(psp, {"hydrate", "--project", gameRoot(), "--input", isoPath_},
               "Preparing files from ISO…");
   }
   QString cmakePath() const {
+#ifdef Q_OS_WIN
+    const auto sdk = windowsSdk();
+    if (!sdk.isEmpty())
+      return sdk + "/bin/cmake.exe";
+#endif
     const auto bundled = bundleRoot() + "/.support/sdk/usr/bin/cmake";
     return QFileInfo(bundled).isExecutable() ? bundled
-                                             : QStringLiteral("cmake");
+                                             : executableName("cmake");
   }
   void startStep(const QString &program, const QStringList &args,
                  const QString &message) {
@@ -545,12 +636,21 @@ private:
       QStringList args{"-S",
                        gameRoot(),
                        "-B",
-                       "build/linux",
+                       buildDirectory(),
                        "-G",
                        "Ninja",
                        "-DCMAKE_BUILD_TYPE=Release",
                        "-DRGL_DESKTOP_DIALOGS=OFF",
                        "-DRGL_GAME_OUTPUT_DIRECTORY=" + bundleRoot()};
+#ifdef Q_OS_WIN
+      const auto sdk = windowsSdk();
+      if (!sdk.isEmpty()) {
+        args << "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + sdk + "/bin/ninja.exe"
+             << "-DCMAKE_CXX_COMPILER:FILEPATH=" + sdk + "/bin/g++.exe"
+             << "-DSDL2_DIR:PATH=" + sdk + "/sdl2/lib/cmake/SDL2"
+             << "-DRGL_FFMPEG_ROOT:PATH=" + sdk + "/ffmpeg";
+      }
+#else
       const auto sdk = bundleRoot() + "/.support/sdk";
       if (QFileInfo(sdk).isDir()) {
         args << "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + sdk + "/usr/bin/ninja"
@@ -558,13 +658,14 @@ private:
              << "-DPKG_CONFIG_EXECUTABLE:FILEPATH=" + sdk +
                     "/usr/bin/pkg-config";
       }
+#endif
       startStep(cmakePath(), args, "Configuring native build…");
       return;
     }
     if (stage_ == 1) {
       stage_ = 2;
       startStep(cmakePath(),
-                {"--build", "build/linux", "--target", "rengoku", "-j12"},
+                {"--build", buildDirectory(), "--target", "rengoku", "-j12"},
                 "Building game from ISO…");
       return;
     }
@@ -590,7 +691,8 @@ private:
                      "--scale",      scale_->currentData().toString()};
     args << (fullscreen_->isChecked() ? "--fullscreen" : "--windowed");
     args << (mute_->isChecked() ? "--mute" : "--audio");
-    args << (playMovie_->isChecked() ? "--play-tutorial-fmv" : "--skip-tutorial-fmv");
+    args << (playMovie_->isChecked() ? "--play-tutorial-fmv"
+                                     : "--skip-tutorial-fmv");
     if (state_->currentText() != "New game")
       args << "--load-state"
            << gameRoot() + "/states/" + state_->currentText() + ".rgs";

@@ -13,11 +13,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cerrno>
-#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#ifdef __linux__
+#include <fcntl.h>
 #include <linux/joystick.h>
 #include <unistd.h>
+#endif
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -54,6 +56,8 @@ SDL_Renderer *presentation_renderer{};
 SDL_Texture *presentation_texture{};
 std::uint32_t presentation_texture_width{}, presentation_texture_height{};
 SDL_GLContext context{};
+PFNGLBLENDCOLORPROC blend_color{};
+PFNGLBLENDEQUATIONPROC blend_equation{};
 std::mutex batch_mutex;
 std::vector<Batch> building, pending;
 std::vector<Batch> presented;
@@ -78,10 +82,12 @@ std::atomic_uint32_t buttons{}, controller_buttons{}, latched{}, analog_directio
 std::atomic_int controller_x{}, controller_y{};
 SDL_GameController *game_controller{};
 SDL_JoystickID controller_id{-1};
+#ifdef __linux__
 int raw_dpad_fd{-1};
 int raw_dpad_x{}, raw_dpad_y{};
-std::atomic_uint32_t raw_dpad_latched{};
 std::array<Uint32, 4> raw_dpad_until{};
+#endif
+std::atomic_uint32_t raw_dpad_latched{};
 std::atomic_bool verbose{}, exit_requested{}, dirty{};
 std::optional<DialogResult> completed_dialog;
 std::mutex dialog_mutex;
@@ -96,6 +102,7 @@ constexpr std::uint32_t psp_cross = 0x004000U, psp_square = 0x008000U;
 constexpr std::uint32_t analog_left = 1U, analog_right = 2U, analog_up = 4U,
                         analog_down = 8U;
 
+#ifdef __linux__
 void open_raw_dpad() {
   if (raw_dpad_fd >= 0) return;
   for (int index = 0; index < 16; ++index) {
@@ -108,7 +115,7 @@ void open_raw_dpad() {
     const auto device = "/dev/input/js" + std::to_string(index);
     raw_dpad_fd = open(device.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (raw_dpad_fd >= 0) {
-      std::fprintf(stderr, "[psprism:linux] raw D-pad device: %s\n",
+      std::fprintf(stderr, "[psprism:opengl] raw D-pad device: %s\n",
                    device.c_str());
       break;
     }
@@ -135,6 +142,8 @@ void poll_raw_dpad() {
                    event.number, event.value, event.type);
   }
 }
+
+#endif
 
 void update(std::atomic_uint32_t &value, std::uint32_t mask, bool pressed) {
   if (pressed)
@@ -315,7 +324,7 @@ void present_software_frame(const CpuFrame &frame) {
     presentation_texture_height = frame.height;
     SDL_RenderSetLogicalSize(presentation_renderer, 480, 272);
     if (!presentation_texture) {
-      std::fprintf(stderr, "[psprism:linux] presentation texture: %s\n",
+      std::fprintf(stderr, "[psprism:opengl] presentation texture: %s\n",
                    SDL_GetError());
       return;
     }
@@ -325,7 +334,7 @@ void present_software_frame(const CpuFrame &frame) {
       SDL_RenderClear(presentation_renderer) != 0 ||
       SDL_RenderCopy(presentation_renderer, presentation_texture, nullptr,
                      nullptr) != 0)
-    std::fprintf(stderr, "[psprism:linux] render software frame: %s\n",
+    std::fprintf(stderr, "[psprism:opengl] render software frame: %s\n",
                  SDL_GetError());
   SDL_RenderPresent(presentation_renderer);
 }
@@ -424,24 +433,24 @@ void draw_batch(const Batch &batch) {
             : (s.blend_destination < 10U ? factors[s.blend_destination]
                                          : GL_ZERO);
     const auto fixed = s.blend_source >= 10U ? s.blend_fix_a : s.blend_fix_b;
-    glBlendColor((fixed & 255U) / 255.0F, ((fixed >> 8U) & 255U) / 255.0F,
+    blend_color((fixed & 255U) / 255.0F, ((fixed >> 8U) & 255U) / 255.0F,
                  ((fixed >> 16U) & 255U) / 255.0F, 1.0F);
     glBlendFunc(src, dst);
     switch (s.blend_equation) {
     case 1:
-      glBlendEquation(GL_FUNC_SUBTRACT);
+      blend_equation(GL_FUNC_SUBTRACT);
       break;
     case 2:
-      glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+      blend_equation(GL_FUNC_REVERSE_SUBTRACT);
       break;
     case 3:
-      glBlendEquation(GL_MIN);
+      blend_equation(GL_MIN);
       break;
     case 4:
-      glBlendEquation(GL_MAX);
+      blend_equation(GL_MAX);
       break;
     default:
-      glBlendEquation(GL_FUNC_ADD);
+      blend_equation(GL_FUNC_ADD);
       break;
     }
   } else
@@ -614,7 +623,7 @@ void render() {
   const auto render_start = SDL_GetPerformanceCounter();
   if (SDL_GL_MakeCurrent(window, nullptr) != 0 ||
       SDL_GL_MakeCurrent(window, context) != 0) {
-    std::fprintf(stderr, "[psprism:linux] restore GL context: %s\n",
+    std::fprintf(stderr, "[psprism:opengl] restore GL context: %s\n",
                  SDL_GetError());
     return;
   }
@@ -718,7 +727,7 @@ void render() {
     if (verbose.load(std::memory_order_relaxed) ||
         std::getenv("RGL_RENDER_LOG"))
       std::fprintf(stderr,
-                   "[psprism:linux] present_fps=%.1f ge_batches=%u cpu_source=%u "
+                   "[psprism:opengl] present_fps=%.1f ge_batches=%u cpu_source=%u "
                    "targets=%zu display=%08x latest=%08x draw_ms=%.2f copy_ms=%.2f present_ms=%.2f\n",
                    sample_frames * 1000.0 / (now - sample_start),
                    sample_batches, cpu_source ? 1U : 0U, render_targets.size(),
@@ -739,7 +748,14 @@ void render() {
 void initialize_frontend() {
   if (window)
     return;
-  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
+#ifdef _WIN32
+  // The generated executable provides main and XAudio2 owns audio output.
+  SDL_SetMainReady();
+  constexpr auto sdl_subsystems = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
+#else
+  constexpr auto sdl_subsystems = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
+#endif
+  if (SDL_Init(sdl_subsystems) !=
       0) {
     std::fprintf(stderr, "SDL init: %s\n", SDL_GetError());
     return;
@@ -762,6 +778,14 @@ void initialize_frontend() {
     std::fprintf(stderr, "OpenGL context: %s\n", SDL_GetError());
     return;
   }
+  blend_color = reinterpret_cast<PFNGLBLENDCOLORPROC>(
+      SDL_GL_GetProcAddress("glBlendColor"));
+  blend_equation = reinterpret_cast<PFNGLBLENDEQUATIONPROC>(
+      SDL_GL_GetProcAddress("glBlendEquation"));
+  delete_framebuffers = reinterpret_cast<PFNGLDELETEFRAMEBUFFERSPROC>(
+      SDL_GL_GetProcAddress("glDeleteFramebuffers"));
+  delete_renderbuffers = reinterpret_cast<PFNGLDELETERENDERBUFFERSPROC>(
+      SDL_GL_GetProcAddress("glDeleteRenderbuffers"));
   gen_framebuffers = reinterpret_cast<PFNGLGENFRAMEBUFFERSPROC>(
       SDL_GL_GetProcAddress("glGenFramebuffers"));
   bind_framebuffer = reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(
@@ -778,10 +802,21 @@ void initialize_frontend() {
       SDL_GL_GetProcAddress("glRenderbufferStorage"));
   framebuffer_renderbuffer = reinterpret_cast<PFNGLFRAMEBUFFERRENDERBUFFERPROC>(
       SDL_GL_GetProcAddress("glFramebufferRenderbuffer"));
+  if (!blend_color || !blend_equation || !gen_framebuffers ||
+      !bind_framebuffer || !framebuffer_texture_2d || !check_framebuffer_status ||
+      !gen_renderbuffers || !bind_renderbuffer || !renderbuffer_storage ||
+      !framebuffer_renderbuffer) {
+    std::fprintf(stderr, "OpenGL context lacks required rendering functions\n");
+    SDL_GL_DeleteContext(context);
+    SDL_DestroyWindow(window);
+    context = nullptr;
+    window = nullptr;
+    return;
+  }
   int alpha_bits{}, double_buffer{};
   SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha_bits);
   SDL_GL_GetAttribute(SDL_GL_DOUBLEBUFFER, &double_buffer);
-  std::fprintf(stderr, "[psprism:linux] gl alpha_bits=%d double_buffer=%d\n",
+  std::fprintf(stderr, "[psprism:opengl] gl alpha_bits=%d double_buffer=%d\n",
                alpha_bits, double_buffer);
   SDL_GL_SetSwapInterval(0);
   SDL_SetWindowTitle(window, "Rengoku GE renderer");
@@ -792,20 +827,20 @@ void initialize_frontend() {
                ? SDL_WINDOW_FULLSCREEN_DESKTOP
                : 0U));
   if (!presentation_window) {
-    std::fprintf(stderr, "[psprism:linux] presentation window: %s\n",
+    std::fprintf(stderr, "[psprism:opengl] presentation window: %s\n",
                  SDL_GetError());
     return;
   }
   presentation_renderer =
       SDL_CreateRenderer(presentation_window, -1, SDL_RENDERER_SOFTWARE);
   if (!presentation_renderer) {
-    std::fprintf(stderr, "[psprism:linux] software renderer: %s\n",
+    std::fprintf(stderr, "[psprism:opengl] software renderer: %s\n",
                  SDL_GetError());
     return;
   }
   SDL_RendererInfo renderer_info{};
   SDL_GetRendererInfo(presentation_renderer, &renderer_info);
-  std::fprintf(stderr, "[psprism:linux] presentation renderer=%s flags=%x\n",
+  std::fprintf(stderr, "[psprism:opengl] presentation renderer=%s flags=%x\n",
                renderer_info.name, renderer_info.flags);
   SDL_GL_MakeCurrent(window, context);
   glDisable(GL_CULL_FACE);
@@ -825,11 +860,13 @@ void run_event_loop() {
     if (game_controller) {
       controller_id = SDL_JoystickInstanceID(
           SDL_GameControllerGetJoystick(game_controller));
-      std::fprintf(stderr, "[psprism:linux] gamepad connected: %s\n",
+      std::fprintf(stderr, "[psprism:opengl] gamepad connected: %s\n",
                    SDL_GameControllerName(game_controller));
     }
   }
+#ifdef __linux__
   open_raw_dpad();
+#endif
   while (!exit_requested.load(std::memory_order_relaxed)) {
     const auto loop_start=SDL_GetPerformanceCounter();
     Runtime::instance().service_checkpoints();
@@ -861,7 +898,7 @@ void run_event_loop() {
         if (game_controller) {
           controller_id = SDL_JoystickInstanceID(
               SDL_GameControllerGetJoystick(game_controller));
-          std::fprintf(stderr, "[psprism:linux] gamepad connected: %s\n",
+          std::fprintf(stderr, "[psprism:opengl] gamepad connected: %s\n",
                        SDL_GameControllerName(game_controller));
         }
       } else if (e.type == SDL_CONTROLLERDEVICEREMOVED &&
@@ -872,7 +909,7 @@ void run_event_loop() {
         controller_buttons.store(0, std::memory_order_relaxed);
         controller_x.store(0, std::memory_order_relaxed);
         controller_y.store(0, std::memory_order_relaxed);
-        std::fprintf(stderr, "[psprism:linux] gamepad disconnected\n");
+        std::fprintf(stderr, "[psprism:opengl] gamepad disconnected\n");
       } else if (e.type == SDL_CONTROLLERAXISMOTION &&
                  e.caxis.which == controller_id) {
         if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)
@@ -960,6 +997,7 @@ void run_event_loop() {
       if (hat & SDL_HAT_RIGHT) mask |= psp_right;
       if (hat & SDL_HAT_DOWN) mask |= psp_down;
       if (hat & SDL_HAT_LEFT) mask |= psp_left;
+#ifdef __linux__
       poll_raw_dpad();
       if (raw_dpad_x < -16000) mask |= psp_left;
       if (raw_dpad_x > 16000) mask |= psp_right;
@@ -970,6 +1008,7 @@ void run_event_loop() {
       if (static_cast<Sint32>(raw_dpad_until[1] - now) > 0) mask |= psp_right;
       if (static_cast<Sint32>(raw_dpad_until[2] - now) > 0) mask |= psp_down;
       if (static_cast<Sint32>(raw_dpad_until[3] - now) > 0) mask |= psp_left;
+#endif
       const auto previous = controller_buttons.exchange(mask,
           std::memory_order_relaxed);
       latched.fetch_or(mask & ~previous, std::memory_order_relaxed);
@@ -995,7 +1034,9 @@ void run_event_loop() {
         loop_end*loop_ms,(loop_state-loop_start)*loop_ms,(loop_input-loop_state)*loop_ms,
         (loop_render-loop_input)*loop_ms,(loop_end-loop_render)*loop_ms);
   }
+#ifdef __linux__
   if (raw_dpad_fd >= 0) { close(raw_dpad_fd); raw_dpad_fd = -1; }
+#endif
   if (game_controller) {
     SDL_GameControllerClose(game_controller);
     game_controller = nullptr;
