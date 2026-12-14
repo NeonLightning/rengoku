@@ -18,3 +18,22 @@ __pycache__/
 *.bin
 *.rgs
 *.log
+
+# Private workspaces, development captures, and local toolchains
+/.local-workspace/
+/.toolchain/
+/generated/
+/research/
+/docs/
+/patches/
+/AGENTS.md
+/toolchain/dxvk/
+/toolchain/ffmpeg-win/
+/toolchain/pspdecrypt/
+/tools/ApplyRengokuImports.java
+/tools/ExportRengoku.java
+/tools/benchmark-room.py
+/tools/quickstart-tutorial.sh
+/tools/run-wine.sh
+/tools/savestate.py
+/tools/send_key.cpp

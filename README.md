@@ -13,8 +13,8 @@ sudo pacman -S --needed git base-devel cmake ninja qt6-base sdl2-compat libglvnd
 Clone this repository and prepare the launcher:
 
 ```sh
-git clone https://github.com/NeonLightning/rengoku-native-port.git
-cd rengoku-native-port
+git clone https://github.com/NeonLightning/rengoku.git
+cd rengoku
 ./tools/prepare-linux.sh
 "./build/Rengoku-Launcher/Rengoku Launcher"
 ```
