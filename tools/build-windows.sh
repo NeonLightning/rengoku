@@ -75,6 +75,7 @@ fi
 
 if [[ -n "$qt_prefix" ]]; then
     "$repo_dir/tools/build-windows-launcher.sh" "$qt_prefix" "$output"
+    install -m 644 "$repo_dir/recomplauncher.json" "$output/"
     if [[ -f "$qt_prefix/include/openssl/crypto.h" && -f "$qt_prefix/include/zlib.h" ]]; then
         qt_prefix="$(realpath -- "$qt_prefix")"
         psprism="$repo_dir/toolchain/psprism"

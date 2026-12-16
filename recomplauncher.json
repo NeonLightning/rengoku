@@ -1,0 +1,360 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Rengoku: The Tower of Purgatory",
+  "repo": "NeonLightning/rengoku",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Rengoku: The Tower of Purgatory (USA, ULUS10013) PSP ISO",
+      "help": "Setup keeps a private copy for play and future rebuilds.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        }
+      ],
+      "check": {
+        "iso9660": "UMD_DATA.BIN"
+      },
+      "dumps": [
+        {
+          "name": "USA (ULUS-10013)",
+          "size": 178978816,
+          "crc32": "b86f96e9"
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "Rengoku Launcher.exe",
+      "Rengoku Launcher"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}"
+    ],
+    "label": "Build Rengoku from your PSP disc",
+    "keeps_copy": true,
+    "done": [
+      "{data}/game/ready",
+      "{data}/game/disc.iso",
+      "{data}/game/guest_image.bin",
+      "{data}/game/relocations.bin",
+      "{data}/game/disc/UMD_DATA.BIN"
+    ]
+  },
+  "start": {
+    "program": [
+      "Rengoku Launcher.exe",
+      "Rengoku Launcher"
+    ],
+    "args": [
+      "--play"
+    ]
+  },
+  "saves": [
+    "{data}/ms0",
+    "{data}/states"
+  ],
+  "folders": {
+    "game": [
+      {
+        "path": "{data}/game"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}/states"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "states",
+      "label": "Open save states",
+      "open": "saves"
+    },
+    {
+      "id": "logs",
+      "label": "Open logs",
+      "open": "logs"
+    }
+  ],
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window mode",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Automatic",
+          "args": []
+        },
+        {
+          "label": "Fullscreen",
+          "args": [
+            "--fullscreen"
+          ]
+        },
+        {
+          "label": "Windowed",
+          "args": [
+            "--windowed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resolution",
+      "label": "Render scale",
+      "in": "args",
+      "choices": [
+        {
+          "label": "In-game setting",
+          "args": []
+        },
+        {
+          "label": "1× (480 × 272)",
+          "args": [
+            "--scale",
+            "1"
+          ]
+        },
+        {
+          "label": "2× (960 × 544)",
+          "args": [
+            "--scale",
+            "2"
+          ]
+        },
+        {
+          "label": "3× (1440 × 816)",
+          "args": [
+            "--scale",
+            "3"
+          ]
+        },
+        {
+          "label": "4× (1920 × 1088)",
+          "args": [
+            "--scale",
+            "4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scaling",
+      "label": "Display scaling",
+      "in": "args",
+      "choices": [
+        {
+          "label": "In-game setting",
+          "args": []
+        },
+        {
+          "label": "Fit",
+          "args": [
+            "--display-scale",
+            "fit"
+          ]
+        },
+        {
+          "label": "Integer",
+          "args": [
+            "--display-scale",
+            "integer"
+          ]
+        },
+        {
+          "label": "Stretch",
+          "args": [
+            "--display-scale",
+            "stretch"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mute",
+      "label": "Mute audio",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--mute"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logos",
+      "label": "Show intro logos",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--show-intro-logos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tutorial",
+      "label": "Play tutorial video",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--play-tutorial-fmv"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "label": "Unlimited health",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "health"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elixir",
+      "label": "Unlimited elixir",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "elixir"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weapons",
+      "label": "Unlimited weapon usage",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "weapons"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cooldown",
+      "label": "Instant weapon cooldown",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "cooldown"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kill",
+      "label": "One-hit kills",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "kill"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overkill",
+      "label": "One-hit full overkill",
+      "in": "args",
+      "choices": [
+        {
+          "label": "Off",
+          "args": []
+        },
+        {
+          "label": "On",
+          "args": [
+            "--cheat",
+            "overkill"
+          ]
+        }
+      ]
+    }
+  ],
+  "system": {
+    "windows": {
+      "graphics": {
+        "opengl": "2.1"
+      }
+    },
+    "linux": {
+      "graphics": {
+        "opengl": "2.1"
+      }
+    }
+  }
+}

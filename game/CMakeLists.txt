@@ -94,7 +94,11 @@ else()
 endif()
 
 option(RGL_USE_FFMPEG "Enable FFmpeg-backed PSMF/H.264 decoding" ON)
-set(RGL_PREBUILT_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../prebuilt")
+set(RGL_PREBUILT_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../prebuilt" CACHE PATH "Bundled runtime libraries")
+set(runtime_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
+if(NOT EXISTS "${runtime_dir}/CMakeLists.txt")
+  set(runtime_dir "${CMAKE_CURRENT_SOURCE_DIR}/build/psprism-runtime")
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
    EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/libRengokuRuntime.a" AND
    EXISTS "${RGL_PREBUILT_RUNTIME_DIR}/librengoku_atrac.a")
@@ -104,11 +108,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
   add_library(rengoku_atrac STATIC IMPORTED GLOBAL)
   set_target_properties(rengoku_atrac PROPERTIES
     IMPORTED_LOCATION "${RGL_PREBUILT_RUNTIME_DIR}/librengoku_atrac.a"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/third_party/at3_standalone")
+    INTERFACE_INCLUDE_DIRECTORIES "${runtime_dir}/third_party/at3_standalone")
   add_library(RengokuRuntime STATIC IMPORTED GLOBAL)
   set_target_properties(RengokuRuntime PROPERTIES
     IMPORTED_LOCATION "${RGL_PREBUILT_RUNTIME_DIR}/libRengokuRuntime.a"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/include;${CMAKE_CURRENT_SOURCE_DIR}/runtime/include/pspsdk")
+    INTERFACE_INCLUDE_DIRECTORIES "${runtime_dir}/include;${runtime_dir}/include/pspsdk")
   target_link_libraries(RengokuRuntime INTERFACE
     rengoku_atrac PkgConfig::SDL2 ${RGL_OPENGL_LIBRARY})
   if(RGL_USE_FFMPEG)

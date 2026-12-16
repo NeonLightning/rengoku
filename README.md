@@ -1,23 +1,25 @@
 # Rengoku Native Port
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 An independent native Linux and Windows compatibility project for the PSP game *Rengoku: The Tower of Purgatory*. The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
 
 [Launcher and in-game screenshots](screenshots/MENUS.md) · [Compare all seven graphics filters](screenshots/FILTERS.md)
 
 ## Download and play
 
-The [v0.3.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.3.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
+The [v0.4.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.4.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
 
 | Platform | Download | Open after extracting |
 | --- | --- | --- |
-| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/rengoku-builder-v0.3.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
-| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/rengoku-builder-v0.3.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
+| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
+| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
 
 1. Extract the entire archive into a writable folder.
 2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
 3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
 
-Both builders keep the launcher at the top level and put the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/SHA256SUMS.txt) to verify the downloads.
+When used standalone, both builders keep the launcher at the top level and put the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/SHA256SUMS.txt) to verify the downloads.
 
 The Linux builder was tested on CachyOS. The Windows OpenGL builder was tested under Wine on CachyOS.
 
@@ -26,6 +28,15 @@ To start a local build directly, run `./.support/rengoku` on Linux or `.support/
 ### Upgrading from an earlier preview
 
 Extract the new builder into a separate folder and build once from your ISO. Back up your old save states and their previews before copying them into `.support/game/states/`. Keep your old folder until you have checked your saves.
+
+## RecompLauncher
+
+Both v0.4.0 packages include [recomplauncher.json](recomplauncher.json) beside the launcher. To try it locally, enable **Developer tools** in RecompLauncher under **Settings → Developers**, choose **Add a build**, and select the extracted folder containing that file. In Easy Setup, select your own **US PSP ISO (ULUS10013)**. The first setup builds the game locally. Play starts the game directly, with fullscreen as the default in Big Picture mode.
+
+- The managed installation keeps a private ISO copy and generated game in `recompdata/game/` for play and future rebuilds. Repeating setup skips a current build.
+- Save states live in `recompdata/states/`, memory stick data in `recompdata/ms0/` and logs in `recompdata/logs/`. Regular Rengoku Launcher sessions keep their existing paths.
+- RecompLauncher exposes window mode, rendering scale, display scaling, audio, startup videos and all six cheats. Use **Esc** or **Guide** for filters, smoothing and the save browser.
+- Disc verification uses the [Redump PSP data mirrored by Libretro](https://github.com/libretro/libretro-database/blob/master/metadat/redump/Sony%20-%20PlayStation%20Portable.dat). Setup also checks the disc ID. Only ISO input is supported.
 
 ## In-game terminal
 

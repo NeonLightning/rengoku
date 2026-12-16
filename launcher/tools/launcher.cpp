@@ -100,6 +100,8 @@ static QString executableName(const QString &name) {
 #endif
 }
 
+#include "recomplauncher.hpp"
+
 class Launcher final : public QWidget {
   QPixmap art_{":/tools/sentinel.png"};
   QPoint dragOffset_;
@@ -834,33 +836,13 @@ private:
     }
     if (stage_ == 0) {
       stage_ = 1;
-      QStringList args{"-S",
-                       gameRoot(),
-                       "-B",
-                       buildDirectory(),
-                       "-G",
-                       "Ninja",
-                       "-DCMAKE_BUILD_TYPE=Release",
-                       "-DRGL_DESKTOP_DIALOGS=OFF",
-                       "-DRGL_GAME_OUTPUT_DIRECTORY=" + bundleRoot() +
-                           "/.support"};
 #ifdef Q_OS_WIN
       const auto sdk = windowsSdk();
-      if (!sdk.isEmpty()) {
-        args << "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + sdk + "/bin/ninja.exe"
-             << "-DCMAKE_CXX_COMPILER:FILEPATH=" + sdk + "/bin/g++.exe"
-             << "-DSDL2_DIR:PATH=" + sdk + "/sdl2/lib/cmake/SDL2"
-             << "-DRGL_FFMPEG_ROOT:PATH=" + sdk + "/ffmpeg";
-      }
 #else
       const auto sdk = bundleRoot() + "/.support/sdk";
-      if (QFileInfo(sdk).isDir()) {
-        args << "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + sdk + "/usr/bin/ninja"
-             << "-DCMAKE_CXX_COMPILER:FILEPATH=" + sdk + "/bin/g++"
-             << "-DPKG_CONFIG_EXECUTABLE:FILEPATH=" + sdk +
-                    "/usr/bin/pkg-config";
-      }
 #endif
+      auto args = configureArgs(gameRoot(), buildDirectory(),
+                                bundleRoot() + "/.support", sdk);
       startStep(cmakePath(), args, "Configuring native build…");
       return;
     }
@@ -1186,6 +1168,11 @@ static void configureBundle() {
 
 int main(int argc, char **argv) {
   configureBundle();
+  if (argc > 1 && (QByteArray(argv[1]) == "--prepare" ||
+                   QByteArray(argv[1]) == "--play")) {
+    QCoreApplication app(argc, argv);
+    return managedLaunch(app.arguments().mid(1));
+  }
   QApplication app(argc, argv);
   app.setStyle("Fusion");
   QApplication::setOrganizationName("Rengoku");

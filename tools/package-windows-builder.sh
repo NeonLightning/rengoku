@@ -12,7 +12,7 @@ fi
 if (( $# == 2 )) && [[ "$1" == --output ]]; then
     archive="$(realpath -m -- "$2")"
 elif (( $# == 0 )); then
-    archive="$repo_dir/dist/rengoku-builder-windows-x86_64.zip"
+    archive="$repo_dir/dist/rengoku-windows-x86_64.zip"
 else
     usage >&2
     exit 2
@@ -40,7 +40,7 @@ python3 "$repo_dir/tools/deploy-windows-launcher.py" \
 cp -a "$source_dir/.support/"{bin,sdk,toolchain} "$support/"
 install -m 644 "$repo_dir/game/"{CMakeLists.txt,Makefile,project.toml} "$support/game/"
 install -m 644 "$repo_dir/game/platform/linux/launch_options.hpp" "$support/game/platform/linux/"
-install -m 644 "$repo_dir/"{LICENSE,LICENSING.md,THIRD_PARTY_NOTICES.md} "$stage/"
+install -m 644 "$repo_dir/"{LICENSE,LICENSING.md,THIRD_PARTY_NOTICES.md,recomplauncher.json} "$stage/"
 cat > "$stage/SDK-SOURCES.txt" <<'TEXT'
 MinGW-w64, GCC, CMake, Ninja, and their dependencies:
   Package versions and checksums: .support/sdk/msys2-packages.txt

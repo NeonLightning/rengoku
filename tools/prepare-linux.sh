@@ -28,6 +28,7 @@ install -m 644 "$repo_dir/game/platform/linux/launch_options.hpp" "$support/game
 cp -R "$psprism_dir/include" "$support/toolchain/psprism/"
 cp -R "$psprism_dir/runtime" "$support/toolchain/psprism/"
 cp -R "$psprism_dir/runtime" "$support/game/"
+install -m 644 "$repo_dir/recomplauncher.json" "$install_dir/"
 install -m 755 "$build_dir/launcher/rengoku-launcher" "$install_dir/Rengoku Launcher"
 install -m 755 "$build_dir/psprism/bin/psprism" "$decrypt_dir/pspdecrypt" "$support/bin/"
 printf 'Open %s and select your ISO.\n' "$install_dir/Rengoku Launcher"

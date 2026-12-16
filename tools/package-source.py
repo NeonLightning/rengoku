@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 build = ROOT / 'build'
 prepared = build / 'Rengoku-Launcher'
 archive = (args.output or ROOT / 'dist' /
-           ('rengoku-builder-linux-' + time.strftime('%Y%m%d') + '.tar.gz')).resolve()
+           ('rengoku-linux-x86_64-' + time.strftime('%Y%m%d') + '.tar.gz')).resolve()
 archive.parent.mkdir(parents=True, exist_ok=True)
 subprocess.run([str(ROOT / 'tools/prepare-linux.sh')], check=True)
 
@@ -20,7 +20,7 @@ game = support / 'game'
 (game / 'platform/linux').mkdir(parents=True)
 for name in ('CMakeLists.txt', 'Makefile', 'project.toml', 'platform/linux/launch_options.hpp'):
     shutil.copy2(ROOT / 'game' / name, game / name)
-for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md'):
+for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'recomplauncher.json'):
     shutil.copy2(ROOT / name, stage / name)
 shutil.copytree(prepared / '.support/bin', support / 'bin')
 shutil.copytree(prepared / '.support/toolchain/psprism',
