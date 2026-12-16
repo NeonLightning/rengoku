@@ -1,8 +1,10 @@
 # Rengoku Native Port
 
+Rengoku Native Port is a native PC port (recompilation) of Rengoku: The Tower of Purgatory for the Sony PlayStation Portable (PSP). It runs on Linux and Windows.
+
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-An independent native Linux and Windows compatibility project for the PSP game *Rengoku: The Tower of Purgatory*. The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
+The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
 
 [Launcher and in-game screenshots](screenshots/MENUS.md) · [Compare all seven graphics filters](screenshots/FILTERS.md)
 
