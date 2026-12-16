@@ -186,6 +186,81 @@
       ]
     },
     {
+      "id": "filter",
+      "label": "Graphics filter",
+      "in": "args",
+      "choices": [
+        {
+          "label": "In-game setting",
+          "args": []
+        },
+        {
+          "label": "Original",
+          "args": [
+            "--filter",
+            "0"
+          ]
+        },
+        {
+          "label": "Bilinear",
+          "args": [
+            "--filter",
+            "1"
+          ]
+        },
+        {
+          "label": "Sharp Bilinear (scanlines)",
+          "args": [
+            "--filter",
+            "2"
+          ]
+        },
+        {
+          "label": "Advanced AA",
+          "args": [
+            "--filter",
+            "3"
+          ]
+        },
+        {
+          "label": "LCD3x",
+          "args": [
+            "--filter",
+            "4"
+          ]
+        },
+        {
+          "label": "Sharp Bilinear",
+          "args": [
+            "--filter",
+            "5"
+          ]
+        },
+        {
+          "label": "Scale2x",
+          "args": [
+            "--filter",
+            "6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smoothing",
+      "label": "Smoothing (%)",
+      "in": "args",
+      "slider": {
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%.0f"
+      },
+      "args": [
+        "--smoothing",
+        "{value}"
+      ]
+    },
+    {
       "id": "mute",
       "label": "Mute audio",
       "in": "args",
