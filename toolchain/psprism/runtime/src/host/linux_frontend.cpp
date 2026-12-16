@@ -1037,8 +1037,12 @@ void initialize_frontend() {
   if (mode == "integer" || mode == "stretch")
     initial.mode = mode;
   std::ifstream("filter.txt") >> filterIndex;
+  if (const auto *value = std::getenv("RGL_FILTER"))
+    filterIndex = std::atoi(value);
   if (filterIndex >= std::size(filterNames)) filterIndex = 0;
   std::ifstream("smoothing-percent.txt") >> smoothingPercent;
+  if (const auto *value = std::getenv("RGL_SMOOTHING"))
+    smoothingPercent = std::atoi(value);
   smoothingPercent = std::clamp(smoothingPercent, 0, 100);
   std::fprintf(stderr, "[filter] %s smooth=%d\n", filterNames[filterIndex], smoothingPercent);
   apply_display(initial);

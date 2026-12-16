@@ -71,6 +71,15 @@ static int managedLaunch(QStringList args) {
   QProcess process;
   process.setWorkingDirectory(data);
   process.setProcessChannelMode(QProcess::MergedChannels);
+  auto rotate = [&](const QString &name) {
+    const QString path = logDir + "/" + name + ".log";
+    if (QFile::exists(path)) {
+      QFile::remove(path + ".2");
+      QFile::rename(path + ".1", path + ".2");
+      QFile::rename(path, path + ".1");
+    }
+    return path;
+  };
   if (!prepare) {
     if (!complete() || !QFileInfo(stamp).isFile())
       return error("Run Easy Setup before playing.");
@@ -78,7 +87,7 @@ static int managedLaunch(QStringList args) {
       args.prepend("--fullscreen");
     args << "--disc-image" << iso << "--disc-root" << game + "/disc"
          << "--writable-root" << data + "/ms0";
-    process.setStandardOutputFile(logDir + "/game.log");
+    process.setStandardOutputFile(rotate("game"));
     process.start(exe, args);
     if (!process.waitForFinished(-1) ||
         process.exitStatus() != QProcess::NormalExit)
@@ -131,6 +140,9 @@ static int managedLaunch(QStringList args) {
     fingerprint.addData(file.mid(toolchain.size()).toUtf8());
     fingerprint.addData(digest(file));
   }
+  // Linux links these archives instead of compiling the runtime sources.
+  for (const auto &lib : {"libRengokuRuntime.a", "librengoku_atrac.a"})
+    fingerprint.addData(digest(support + "/prebuilt/" + lib));
   const auto identity = fingerprint.result().toHex();
   QFile ready(stamp);
   if (complete() && ready.open(QIODevice::ReadOnly) &&
@@ -157,10 +169,13 @@ static int managedLaunch(QStringList args) {
     }
     return out.commit();
   };
+  // Invalidate before replacing even the first staged file.
+  if (ready.exists() && !ready.remove())
+    return error("Cannot clear previous build marker.");
   for (const auto &file : files)
     if (!copy(support + "/game/" + file, game + "/" + file))
       return error("Cannot stage " + file);
-  QFile log(logDir + "/prepare.log");
+  QFile log(rotate("prepare"));
   if (!log.open(QIODevice::WriteOnly | QIODevice::Truncate))
     return error(log.errorString());
   auto env = QProcessEnvironment::systemEnvironment();
@@ -197,8 +212,6 @@ static int managedLaunch(QStringList args) {
            process.exitCode() == 0;
   };
   progress("0.08 Validating ULUS10013 and recompiling");
-  if (ready.exists() && !ready.remove())
-    return error("Cannot clear previous build marker.");
   if (!run(prism, {"hydrate", "--project", game, "--input", source})) {
     if (tail.contains("wrong game disc") || tail.contains("ISO 9660") ||
         tail.contains("input kind"))

@@ -21,6 +21,7 @@ struct Options {
   std::map<std::string,std::optional<std::string>> settings{
     {"RGL_FULLSCREEN",std::nullopt}, {"RGL_RENDER_SCALE",std::nullopt},
     {"RGL_DISPLAY_SCALE",std::nullopt},
+    {"RGL_FILTER",std::nullopt}, {"RGL_SMOOTHING",std::nullopt},
     {"RGL_SKIP_TUTORIAL_FMV","1"}, {"RGL_LOAD_STATE",std::nullopt},
     {"RGL_STATE_FILE",std::nullopt}, {"RGL_STATE_CONTROL",std::nullopt},
     {"RGL_GAME_ROOT",std::nullopt}, {"RGL_DISC_ROOT",std::nullopt}, {"RGL_DISC_IMAGE",std::nullopt},
@@ -53,6 +54,7 @@ inline Options parse(int argc,const char* const* argv) {
   Options result;
   const std::map<std::string,std::string> values{
     {"--display-scale","RGL_DISPLAY_SCALE"},
+    {"--filter","RGL_FILTER"},{"--smoothing","RGL_SMOOTHING"},
     {"--scale","RGL_RENDER_SCALE"},{"--render-scale","RGL_RENDER_SCALE"},
     {"--load-state","RGL_LOAD_STATE"},{"--state-file","RGL_STATE_FILE"},
     {"--state-control","RGL_STATE_CONTROL"},{"--disc-root","RGL_DISC_ROOT"},
@@ -94,6 +96,11 @@ inline Options parse(int argc,const char* const* argv) {
         throw std::runtime_error("--scale must be 1, 2, 3 or 4");
       if(found->second=="RGL_DISPLAY_SCALE" && value!="fit" && value!="integer" && value!="stretch")
         throw std::runtime_error("--display-scale must be fit, integer or stretch");
+      if(option=="--filter" && (value.size()!=1 || value[0]<'0' || value[0]>'6'))
+        throw std::runtime_error("--filter must be 0 through 6");
+      if(option=="--smoothing" && value!="0" && value!="100" &&
+         !(value.size()==2 && value[0]>='1' && value[0]<='9' && value[1]=='0'))
+        throw std::runtime_error("--smoothing must be 0 through 100 in steps of 10");
       if(found->second=="RGL_TEXTURE_HASH" && value!="xxh3" && value!="fnv")
         throw std::runtime_error("--texture-hash must be xxh3 or fnv");
       result.settings[found->second]=std::move(value);
@@ -153,6 +160,8 @@ Playback and display:
   --audio                   Enable audio explicitly
   --fullscreen              Fullscreen; default is windowed
   --windowed                Windowed explicitly
+  --filter 0..6             Graphics filter in menu order (0 is Original)
+  --smoothing 0..100        Smoothing percentage in steps of 10
   --display-scale fit|integer|stretch  Scale the picture to the display
   --scale 1|2|3|4           Override saved resolution (initially 2x; alias --render-scale)
   --skip-intro-logos         Skip both logos before the opening movie (default)
