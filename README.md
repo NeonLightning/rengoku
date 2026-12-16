@@ -10,16 +10,30 @@ An independent native Linux and Windows compatibility project for the PSP game *
 
 The [v0.4.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.4.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
 
-| Platform | Download | Open after extracting |
+| Platform | Download | Open |
 | --- | --- | --- |
+| CachyOS Linux x86_64 | [AppImage](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-linux-x86_64.AppImage) | Make executable and run directly |
 | CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
 | Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
 
-1. Extract the entire archive into a writable folder.
+1. For the AppImage, enable **Allow executing file as program** in file properties. For the tar.gz or ZIP, extract the whole archive into a writable folder.
 2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
 3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
 
-When used standalone, both builders keep the launcher at the top level and put the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/SHA256SUMS.txt) to verify the downloads.
+### Linux AppImage
+
+From the download folder, run the following commands once to make the AppImage executable and open it.
+
+```sh
+chmod +x rengoku-v0.4.0-linux-x86_64.AppImage
+./rengoku-v0.4.0-linux-x86_64.AppImage
+```
+
+On first launch, the AppImage unpacks about 918 MiB of tools to `~/.local/share/rengoku/` (or `$XDG_DATA_HOME/rengoku/`). Allow extra space for the game build. Later launches reuse the tools. Standalone save states are in `.support/game/states/` under that folder. If FUSE is unavailable, use the Linux tar.gz or start the AppImage with `--appimage-extract-and-run`.
+
+### Standalone layout
+
+The extracted packages and the AppImage's writable folder keep the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/SHA256SUMS.txt) to verify the downloads.
 
 The Linux builder was tested on CachyOS. The Windows OpenGL builder was tested under Wine on CachyOS.
 
@@ -31,7 +45,7 @@ Extract the new builder into a separate folder and build once from your ISO. Bac
 
 ## RecompLauncher
 
-Both v0.4.0 packages include [recomplauncher.json](recomplauncher.json) beside the launcher. To try it locally, enable **Developer tools** in RecompLauncher under **Settings → Developers**, choose **Add a build**, and select the extracted folder containing that file. In Easy Setup, select your own **US PSP ISO (ULUS10013)**. The first setup builds the game locally. Play starts the game directly, with fullscreen as the default in Big Picture mode.
+All three v0.4.0 packages include a [RecompLauncher profile](recomplauncher.json). The AppImage embeds its profile at the root and uses `AppRun` after extraction. To try it locally, enable **Developer tools** in RecompLauncher under **Settings → Developers**, choose **Add a build**, and select the extracted folder containing that file. In Easy Setup, select your own **US PSP ISO (ULUS10013)**. The first setup builds the game locally. Play starts the game directly, with fullscreen as the default in Big Picture mode.
 
 - The managed installation keeps a private ISO copy and generated game in `recompdata/game/` for play and future rebuilds. Repeating setup skips a current build.
 - Save states live in `recompdata/states/`, memory stick data in `recompdata/ms0/` and logs in `recompdata/logs/`. Regular Rengoku Launcher sessions keep their existing paths.
@@ -100,6 +114,8 @@ The preparation script builds PSPrism and the launcher. It fetches and builds th
 With the ISO selected, **Build** generates the game translation, import dispatch, and relocation data before compiling the native executable. Open **Settings** to choose **Graphics**, **Game Options** or **Cheats**. Turn **Skip tutorial video** off to watch the tutorial movie.
 
 Source builds use installed system packages and graphics drivers. On CachyOS, `./build.sh --package-linux` prepares and packages the portable Linux builder without an ISO. It also needs `pacman-contrib` for `pactree`.
+
+Run `./build.sh --package-appimage` to create a Linux AppImage without game data. The packaging script uses curl and verifies the downloaded AppImage tools by SHA-256. To reuse a clean Linux release archive, run `./build.sh --package-appimage --input /path/to/linux.tar.gz --output dist/rengoku-linux-x86_64.AppImage`.
 
 Pass the ISO path to build the game from a terminal.
 

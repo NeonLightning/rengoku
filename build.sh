@@ -2,13 +2,14 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s [ISO]\nWithout an ISO, build and prepare the launcher.\nWith an ISO, also build the native game. Set JOBS to control parallelism.\nUse --windows, --package-linux, or --package-windows with --help for more options.\n' "$0"
+    printf 'Usage: %s [ISO]\nWithout an ISO, build and prepare the launcher.\nWith an ISO, also build the native game. Set JOBS to control parallelism.\nUse --windows, --package-linux, --package-appimage, or --package-windows with --help for more options.\n' "$0"
 }
 
 repo_dir="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 case "${1:-}" in
     --windows) shift; exec "$repo_dir/tools/build-windows.sh" "$@" ;;
     --package-linux) shift; exec python3 "$repo_dir/tools/package-source.py" "$@" ;;
+    --package-appimage) shift; exec "$repo_dir/tools/package-appimage.sh" "$@" ;;
     --package-windows) shift; exec "$repo_dir/tools/package-windows-builder.sh" "$@" ;;
 esac
 

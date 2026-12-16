@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+root=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+# RecompLauncher unpacks the bundle and supplies its own writable data path.
+case "${1:-}" in
+    --prepare|--play) exec "$root/Rengoku Launcher" "$@" ;;
+esac
+
+# The GUI builds beside itself and exits when starting the game. Give both
+# processes a stable path that survives unmounting the AppImage.
+home=${XDG_DATA_HOME:-"$HOME/.local/share"}/rengoku
+mkdir -p "$home"
+(
+    flock 9
+    if ! cmp -s "$root/.bundle-id" "$home/.bundle-id"; then
+        # Overlay only shipped files. Keep the player's builds, saves and settings.
+        rm -f "$home/.bundle-id"
+        cp -a --no-preserve=ownership --remove-destination \
+            "$root/.support" "$root/Rengoku Launcher" "$home/"
+        cp "$root/.bundle-id" "$home/.bundle-id.new"
+        mv -f "$home/.bundle-id.new" "$home/.bundle-id"
+    fi
+) 9>"$home/.unpack.lock"
+exec "$home/Rengoku Launcher" "$@"

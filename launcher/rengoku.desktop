@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Rengoku Launcher
+Comment=Build and play Rengoku from your own PSP disc image
+Exec=AppRun
+Icon=rengoku
+Terminal=false
+Categories=Game;ActionGame;

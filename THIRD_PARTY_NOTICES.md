@@ -52,3 +52,7 @@ PSP targets. Native builds can link to separately installed FFmpeg and Qt
 libraries. These projects are not relicensed by psprism; their own licenses
 and the configuration chosen by a distributor govern redistribution of them
 and of binaries linked against them.
+
+## Linux AppImage
+
+The AppImage embeds the [AppImage Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad5). Its license and dependency notices are in [AppImage-LICENSE.txt](launcher/AppImage-LICENSE.txt) and at the root of the image. Packaging uses [appimagetool](https://github.com/AppImage/appimagetool).
