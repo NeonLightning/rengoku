@@ -3,6 +3,7 @@
 /.support/
 /game/src/generated/
 /game/disc/
+/game/disc-image.txt
 /game/original/
 /game/states/
 /game/logs/
@@ -37,3 +38,6 @@ __pycache__/
 /tools/run-wine.sh
 /tools/savestate.py
 /tools/send_key.cpp
+
+# Local interactive filter viewer
+/filter-comparison.html

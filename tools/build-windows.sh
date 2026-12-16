@@ -67,30 +67,12 @@ if [[ -n "$iso" ]]; then
         "-DCMAKE_TOOLCHAIN_FILE=$repo_dir/tools/mingw-x86_64.cmake" \
         "-DCMAKE_FIND_ROOT_PATH=/usr/x86_64-w64-mingw32;$ffmpeg" \
         -DCMAKE_BUILD_TYPE=Release -DRGL_DESKTOP_DIALOGS=OFF \
-        "-DRGL_FFMPEG_ROOT=$ffmpeg" "-DRGL_GAME_OUTPUT_DIRECTORY=$output"
+        "-DRGL_FFMPEG_ROOT=$ffmpeg" "-DRGL_GAME_OUTPUT_DIRECTORY=$output/.support"
     cmake --build "$game_dir/build/windows" --target rengoku --parallel "$jobs"
-
+    printf '%s\n' "$iso" > "$game_dir/disc-image.txt"
+    printf 'Windows game: %s/.support/rengoku.exe\n' "$output"
 fi
 
-for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll; do
-    dll_path=$(x86_64-w64-mingw32-g++ -print-file-name="$dll")
-    if [[ ! -f "$dll_path" ]]; then
-        dll_path="/usr/x86_64-w64-mingw32/bin/$dll"
-    fi
-    install -m 644 "$dll_path" "$output/$dll"
-done
-
-if [[ -n "$iso" ]]; then
-cat > "$output/Run Rengoku.cmd" <<'CMD'
-@echo off
-pushd "%~dp0.support\game" || exit /b 1
-"%~dp0rengoku.exe" --disc-root "%~dp0.support\game\disc" %*
-set "result=%errorlevel%"
-popd
-exit /b %result%
-CMD
-printf 'Windows game: %s/rengoku.exe\n' "$output"
-fi
 if [[ -n "$qt_prefix" ]]; then
     "$repo_dir/tools/build-windows-launcher.sh" "$qt_prefix" "$output"
     if [[ -f "$qt_prefix/include/openssl/crypto.h" && -f "$qt_prefix/include/zlib.h" ]]; then
@@ -119,5 +101,5 @@ if [[ -n "$qt_prefix" ]]; then
     fi
     printf 'Windows launcher: %s/Rengoku Launcher.exe\n' "$output"
 else
-    printf 'Supply a Windows Qt SDK to build Rengoku Launcher.exe. The command-line entry is Run Rengoku.cmd.\n'
+    printf 'Supply a Windows Qt SDK to build Rengoku Launcher.exe. The command-line entry is .support/rengoku.exe.\n'
 fi

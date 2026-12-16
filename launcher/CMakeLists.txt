@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.20)
 project(RengokuLauncher LANGUAGES CXX)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
-set(CMAKE_AUTOMOC ON)
 
 add_executable(rengoku-launcher tools/launcher.cpp)
 if(WIN32)

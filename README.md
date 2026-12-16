@@ -2,22 +2,70 @@
 
 An independent native Linux and Windows compatibility project for the PSP game *Rengoku: The Tower of Purgatory*. The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
 
+[Launcher and in-game screenshots](screenshots/MENUS.md) · [Compare all seven graphics filters](screenshots/FILTERS.md)
+
 ## Download and play
 
-The [v0.2.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.2.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
+The [v0.3.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.3.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
 
 | Platform | Download | Open after extracting |
 | --- | --- | --- |
-| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/rengoku-builder-v0.2.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
-| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/rengoku-builder-v0.2.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
+| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/rengoku-builder-v0.3.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
+| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/rengoku-builder-v0.3.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
 
 1. Extract the entire archive into a writable folder.
 2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
 3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
 
-The launcher builds the game locally and puts the executable beside itself. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.2.0/SHA256SUMS.txt) to verify the downloads.
+Both builders keep the launcher at the top level and put the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.3.0/SHA256SUMS.txt) to verify the downloads.
 
 The Linux builder was tested on CachyOS. The Windows OpenGL builder was tested under Wine on CachyOS.
+
+To start a local build directly, run `./.support/rengoku` on Linux or `.support/rengoku.exe` on Windows. The game finds its extracted files, display preferences and saves under `.support/game/`. It starts a fresh game unless you pass `--load-state`. Use the launcher for automatic resume and startup options.
+
+### Upgrading from an earlier preview
+
+Extract the new builder into a separate folder and build once from your ISO. Back up your old save states and their previews before copying them into `.support/game/states/`. Keep your old folder until you have checked your saves.
+
+## In-game terminal
+
+Press **Esc** or **Guide** to pause and open the terminal. Use the arrow keys, D-pad or left stick to navigate, **Enter / A** to select, and **Esc / B** to go back. Guide resumes from any page.
+
+- **Graphics** previews changes on the paused frame. Left and right adjust settings. Filter and smoothing previews use the game shader. Display scaling and fullscreen show the framing, and render scale shows an estimate. Select a new scale with Enter or A to test it in motion. Confirm within 10 seconds or it reverts.
+- **Audio** adjusts volume in 10% steps or toggles mute. Volume and fullscreen changes last for the session.
+- **Save States** shows screenshots and timestamps, newest first. Create a new state or select one to load, overwrite or delete. The confirmation defaults to Cancel. Loading resumes play.
+- **Quicksave** writes the current slot and keeps two previous versions.
+- **Cheats** lets you toggle unlimited health, unlimited elixir, unlimited weapon usage, instant weapon cooldown, one-hit kills and one-hit full overkill. Use Enter / A or left and right. Instant cooldown clears heat and overheat lockouts while keeping attack animations intact. Full overkill fills the bar on a finishing hit. Enable both one-hit options to kill and fill the bar on the first damaging hit. In-game changes last for the current session. Saves can retain the resulting stats, so keep a separate state before experimenting.
+- **Exit Game** asks for confirmation, then returns to the desktop without saving.
+
+## Display and saves
+
+Open **Settings** in the launcher to set defaults for future launches.
+
+| Menu | Options |
+| --- | --- |
+| Graphics | Render scale, display scaling, filter, smoothing and fullscreen |
+| Game Options | Audio, intro logos, tutorial playback and automatic save state loading |
+| Cheats | Six independent switches, all off by default |
+
+**Skip intro logos** is on by default. It skips the two publisher screens and keeps the opening movie. **Skip tutorial video** controls the separate video after name entry.
+
+Render resolution controls 3D detail independently of window size. Choose 1× (480×272), 2× (960×544), 3× (1440×816), or 4× (1920×1088). **Fit** uses the largest picture that preserves the PSP aspect ratio. **Integer** uses the largest whole multiple of 480×272 that fits. **Stretch** fills the entire window or screen, changing the aspect ratio when needed.
+
+**Graphics filter** defaults to Original. Choose Bilinear for softer scaling, Sharp Bilinear with or without scanlines, Advanced AA for edge smoothing, or LCD3x for an RGB grid. Scale2x works on a 480×272 pixel grid and can soften high-resolution detail. **Smoothing** softens the source image before applying the selected filter. Adjust it from 0% (default) to 100% in 10% steps. Scanlines and the LCD grid remain visible at full smoothing. These are custom OpenGL effects inspired by [Adrenaline’s filter menu](https://adrenaline.sarcasticat.com/docs/03-AdrenalineMenu/02-AdrenalineSettings.html).
+
+| In-game shortcut | Action |
+| --- | --- |
+| Alt+Enter | Toggle fullscreen and windowed mode |
+| F11 | Cycle through Fit, Integer, and Stretch and save immediately |
+| F12 | Cycle graphics filters and save immediately |
+| F9 / F10 | Lower / raise render resolution by one step, between 1× and 4× |
+| Enter / A | Accept the preview within 10 seconds and save it for future runs |
+| Escape / B | Cancel the preview immediately. It also reverts automatically after 10 seconds. |
+| F5 | Quicksave and retain two earlier versions |
+| F8 | Load the current quicksave |
+
+**Autoload latest save state** is on by default. **Continue** loads the most recent state. Turn autoload off to start normally with **Run**. **Save States** lets you start a new game, load a specific state, keep a named copy of a quicksave, rename a named state, or delete a state and its preview after confirmation.
 
 ## Build from source on CachyOS x86_64
 
@@ -38,7 +86,7 @@ cd rengoku
 
 The preparation script builds PSPrism and the launcher. It fetches and builds the pinned revision of [pspdecrypt](https://github.com/John-K/pspdecrypt) under `build/`. To use more compile jobs, set `JOBS` when running the script.
 
-With the ISO selected, **Build** generates the game translation, import dispatch, and relocation data before compiling the native executable. **Play tutorial video** enables the optional tutorial movie.
+With the ISO selected, **Build** generates the game translation, import dispatch, and relocation data before compiling the native executable. Open **Settings** to choose **Graphics**, **Game Options** or **Cheats**. Turn **Skip tutorial video** off to watch the tutorial movie.
 
 Source builds use installed system packages and graphics drivers. On CachyOS, `./build.sh --package-linux` prepares and packages the portable Linux builder without an ISO. It also needs `pacman-contrib` for `pactree`.
 
@@ -66,12 +114,12 @@ JOBS=8 ./build.sh --windows "/path/to/your disc.iso" "/path/to/windows-ffmpeg" "
 Keep the entire `build/windows/` folder together. Open
 `Rengoku Launcher.exe` on Windows, select your ISO, and click **Run**. The
 launcher uses the same options and artwork as on Linux and starts the local
-OpenGL `rengoku.exe`. The output includes files from your disc and is for
+OpenGL `.support/rengoku.exe`. The output includes files from your disc and is for
 local use.
 
 The packaged Windows builder includes MinGW-w64, CMake, Ninja, SDL2, FFmpeg,
 and the ISO tools under `.support/`. If you cross-build without supplying Qt,
-use `Run Rengoku.cmd`.
+use `.support/rengoku.exe`.
 
 To prepare and package a Windows builder without an ISO, run these commands
 on CachyOS. Packaging requires Python 3, tar with zstd support, and zip.
@@ -83,17 +131,17 @@ on CachyOS. Packaging requires Python 3, tar with zstd support, and zip.
 
 ### Windows save states
 
-Select a checkpoint in the launcher or use **F5** to save and **F8** to load
+Select a save state in the launcher or use **F5** to save and **F8** to load
 `.support/game/states/slot1.rgs`. Choose a different path with `--state-file`,
-or start from a checkpoint with `--load-state`.
+or start from a saved state with `--load-state`.
 
 ```bat
-"Run Rengoku.cmd" --load-state "C:\path\room.rgs" --disc-image "C:\path\disc.iso"
+".support/rengoku.exe" --load-state "C:\path\room.rgs" --disc-image "C:\path\disc.iso"
 ```
 
-Version 3 checkpoints from Linux can be loaded when they match the same game image and runtime format. The loader maps saved disc and memory stick paths to the current Windows workspace. Keep any corresponding files you need, and point `--disc-image` at your ISO if the state has an open raw disc handle. Active FMVs and writable guest files still prevent saving.
+Version 3 save states from Linux can be loaded when they match the same game image and runtime format. The loader maps saved disc and memory stick paths to the current Windows workspace. Keep any corresponding files you need, and point `--disc-image` at your ISO if the state has an open raw disc handle. Active FMVs and writable guest files still prevent saving.
 
-Windows defaults to inline XXH3 for runtime texture hashing, with `--texture-hash fnv` available for comparison. Checkpoint identity still uses the existing stable hash.
+Windows defaults to inline XXH3 for runtime texture hashing, with `--texture-hash fnv` available for comparison. Save state identity still uses the existing stable hash.
 
 ## Cleanup and local files
 

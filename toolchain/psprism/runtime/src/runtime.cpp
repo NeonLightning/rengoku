@@ -1287,6 +1287,10 @@ void Runtime::set_verbose(bool enabled) {
 void Runtime::configure(std::uint8_t* memory, std::size_t size,
                         std::uint32_t base, Configuration configuration) {
 #if defined(__linux__) || defined(_WIN32)
+  // Resolve guest resources beside the executable before switching to the
+  // directory shared with the launcher for states and display preferences.
+  if (const auto* root = std::getenv("RGL_GAME_ROOT"))
+    std::filesystem::current_path(root);
   checkpoint::guest_image_hash = ge::stable_content_hash(std::span(memory,configuration.image_size));
 #endif
   implementation_->memory = memory;

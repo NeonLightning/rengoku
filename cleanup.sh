@@ -34,11 +34,12 @@ for platform in Rengoku-Launcher windows; do
         "$game_dir/build"
         "$game_dir/src/generated"
         "$game_dir/.psprecomp"
-        "$install_dir/guest_image.bin"
-        "$install_dir/relocations.bin"
+        "$install_dir/.support/guest_image.bin"
+        "$install_dir/.support/relocations.bin"
+        "$game_dir/disc-image.txt"
     )
 done
-paths+=("$build_dir/Rengoku-Launcher/rengoku" "$build_dir/windows/rengoku.exe")
+paths+=("$build_dir/Rengoku-Launcher/.support/rengoku" "$build_dir/windows/.support/rengoku.exe")
 
 # Check all parents before removing anything. A symlinked output directory
 # could otherwise redirect cleanup to a user workspace.

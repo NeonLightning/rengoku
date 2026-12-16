@@ -129,10 +129,10 @@ shutil.rmtree(runtime_build)
 
 1. Extract this folder and run Rengoku Launcher.
 2. Select your Rengoku ISO and click Build once.
-3. The built game appears beside the launcher as ./rengoku.
+3. The executable and its data files are stored in .support/.
 4. Click Run for later sessions; rebuild only after changing the ISO or source.
 
-The hidden .support folder contains the native build SDK, prebuilt runtime libraries, PSPrism, game source, and standalone PSP decryption tool. Build creates ./rengoku from your ISO. The ISO is supplied by the player.
+The hidden .support folder contains the native build SDK, prebuilt runtime libraries, PSPrism, game source, and standalone PSP decryption tool. Build creates .support/rengoku from your ISO. The ISO is supplied by the player.
 ''')
 (stage/'BUILD-REQUIREMENTS.txt').write_text('''Build tools and libraries are bundled for CachyOS x86_64; no compiler, CMake,
 Qt development kit, SDL development kit, FFmpeg development kit, or package

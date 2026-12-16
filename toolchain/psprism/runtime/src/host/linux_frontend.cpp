@@ -1,3 +1,4 @@
+#include <rengoku_runtime/cheats.hpp>
 #include "ge/ge_cache.hpp"
 #include "ge/ge_framebuffer_source.hpp"
 #include "host.hpp"
@@ -8,6 +9,10 @@
 #include <SDL2/SDL_opengl_glext.h>
 
 #include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <cctype>
+#include <cstring>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -26,7 +31,9 @@
 #include <utility>
 #include <vector>
 
+namespace refract { bool pause_for_terminal(bool); }
 namespace refract::host {
+std::atomic<int>& playback_volume();
 namespace {
 struct Batch {
   std::uint32_t type{};
@@ -307,10 +314,136 @@ upload_texture(const std::shared_ptr<const std::vector<std::uint8_t>> &pixels,
   return id;
 }
 
+std::filesystem::path pending_preview;
+
+void save_preview(const CpuFrame &frame) {
+  auto file = std::exchange(pending_preview, {});
+  using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>;
+  Surface source(SDL_CreateRGBSurfaceWithFormatFrom(
+                     const_cast<std::uint8_t *>(frame.pixels.data()), frame.width,
+                     frame.height, 32, frame.width * 4, SDL_PIXELFORMAT_RGBA32),
+                 SDL_FreeSurface);
+  Surface thumbnail(SDL_CreateRGBSurfaceWithFormat(0, 240, 136, 24,
+                                                   SDL_PIXELFORMAT_RGB24),
+                    SDL_FreeSurface);
+  if (!source || !thumbnail ||
+      SDL_BlitScaled(source.get(), nullptr, thumbnail.get(), nullptr) != 0)
+    return;
+  auto temp = file;
+  temp += ".tmp";
+  auto utf8 = temp.u8string();
+  std::error_code error;
+  if (SDL_SaveBMP(thumbnail.get(), reinterpret_cast<const char *>(utf8.c_str())) == 0)
+    std::filesystem::rename(temp, file, error);
+  std::filesystem::remove(temp, error);
+}
+
+bool quicksave(const std::filesystem::path &path, bool rotate) {
+  namespace fs = std::filesystem;
+  auto preview = path;
+  preview += ".bmp";
+  const auto history = path.parent_path() / "quicksaves";
+  const auto backup = history / "previous.tmp";
+  std::error_code error;
+  try {
+    const bool preserve = rotate && fs::is_regular_file(path);
+    if (preserve) {
+      fs::create_directories(history);
+      fs::remove(backup);
+      // The checkpoint writer atomically replaces the file on success.
+      fs::create_hard_link(path, backup, error);
+      if (error) {
+        fs::copy_file(path, backup);
+        fs::last_write_time(backup, fs::last_write_time(path));
+      }
+    }
+    if (!Runtime::instance().save_checkpoint(path)) {
+      if (preserve)
+        fs::remove(backup, error);
+      return false;
+    }
+    pending_preview = preview;
+    if (preserve) {
+      const auto previous = history / "previous.rgs";
+      const auto older = history / "older.rgs";
+      if (fs::exists(previous)) {
+        fs::rename(previous, older);
+        fs::remove(history / "older.rgs.bmp", error);
+        fs::rename(history / "previous.rgs.bmp", history / "older.rgs.bmp", error);
+      }
+      fs::rename(backup, previous);
+      fs::remove(history / "previous.rgs.bmp", error);
+      fs::rename(preview, history / "previous.rgs.bmp", error);
+    }
+    fs::remove(preview, error);
+    return true;
+  } catch (const fs::filesystem_error &e) {
+    std::fprintf(stderr, "[savestate] quicksave history: %s\n", e.what());
+    checkpoint_notification("Quicksave history error");
+    return false;
+  }
+}
+
+Uint64 revert_at{};
+unsigned preview_scale{};
+
+void draw_scale_prompt() {
+  const auto now = SDL_GetTicks64();
+  if (now >= revert_at)
+    return;
+  // Five-column bitmap glyphs keep the prompt available in fullscreen
+  // without loading a font library or touching the guest framebuffer.
+  static constexpr std::string_view letters = "0123456789ACEKLNRSTVXB/";
+  static constexpr Uint8 glyphs[][5] = {
+      {62,81,73,69,62}, {0,66,127,64,0}, {98,81,73,73,70},
+      {34,65,73,73,54}, {24,20,18,127,16}, {39,69,69,69,57},
+      {60,74,73,73,48}, {1,113,9,5,3}, {54,73,73,73,54},
+      {6,73,73,41,30}, {126,17,17,17,126}, {62,65,65,65,34},
+      {127,73,73,73,65}, {127,8,20,34,65}, {127,64,64,64,64},
+      {127,2,4,8,127}, {127,9,25,41,70}, {38,73,73,73,50},
+      {1,1,127,1,1}, {31,32,64,32,31}, {99,20,8,20,99},{127,73,73,73,54},{32,16,8,4,2}};
+  const auto seconds = (revert_at - now + 999) / 1000;
+  const auto message = std::to_string(preview_scale) + "X  " +
+      std::to_string(480 * preview_scale) + "X" + std::to_string(272 * preview_scale) +
+      "   ENTER/A SAVE   ESC/B CANCEL   " + std::to_string(seconds) + "S";
+  int width, height;
+  SDL_RenderGetLogicalSize(presentation_renderer, &width, &height);
+  const bool stretch = width == 0;
+  if (stretch) {
+    // Keep text proportional even when the game fills a wide window.
+    SDL_GetRendererOutputSize(presentation_renderer, &width, &height);
+    const int zoom = std::max(1, std::min(width / 480, height / 272));
+    SDL_RenderSetScale(presentation_renderer, zoom, zoom);
+    width /= zoom;
+  }
+  int x = width / 2 - static_cast<int>(message.size()) * 3;
+  const SDL_Rect box{x - 8, 16, static_cast<int>(message.size()) * 6 + 16, 21};
+  SDL_SetRenderDrawColor(presentation_renderer, 22, 24, 24, 255);
+  SDL_RenderFillRect(presentation_renderer, &box);
+  SDL_SetRenderDrawColor(presentation_renderer, 251, 143, 110, 255);
+  SDL_RenderDrawRect(presentation_renderer, &box);
+  SDL_SetRenderDrawColor(presentation_renderer, 250, 245, 233, 255);
+  for (char ch : message) {
+    const auto index = letters.find(ch);
+    if (index != std::string_view::npos) {
+      for (int col = 0; col < 5; ++col)
+        for (int row = 0; row < 7; ++row)
+          if (glyphs[index][col] & (1 << row))
+            SDL_RenderDrawPoint(presentation_renderer, x + col, 23 + row);
+    }
+    x += 6;
+  }
+  SDL_SetRenderDrawColor(presentation_renderer, 0, 0, 0, 255);
+  if (stretch)
+    SDL_RenderSetScale(presentation_renderer, 1, 1);
+}
+
 void present_software_frame(const CpuFrame &frame) {
   if (!presentation_renderer || frame.pixels.empty() || !frame.width ||
       !frame.height)
     return;
+  if (!pending_preview.empty())
+    save_preview(frame);
   if (!presentation_texture ||
       presentation_texture_width != frame.width ||
       presentation_texture_height != frame.height) {
@@ -322,7 +455,6 @@ void present_software_frame(const CpuFrame &frame) {
         static_cast<int>(frame.height));
     presentation_texture_width = frame.width;
     presentation_texture_height = frame.height;
-    SDL_RenderSetLogicalSize(presentation_renderer, 480, 272);
     if (!presentation_texture) {
       std::fprintf(stderr, "[psprism:opengl] presentation texture: %s\n",
                    SDL_GetError());
@@ -336,6 +468,7 @@ void present_software_frame(const CpuFrame &frame) {
                      nullptr) != 0)
     std::fprintf(stderr, "[psprism:opengl] render software frame: %s\n",
                  SDL_GetError());
+  if (revert_at) draw_scale_prompt();
   SDL_RenderPresent(presentation_renderer);
 }
 
@@ -346,13 +479,55 @@ std::uint32_t normalize_target(std::uint32_t address) {
 }
 // Geometry and framebuffer addresses stay in PSP units. Only GL storage,
 // rasterization and the displayed readback use the higher pixel density.
-unsigned render_scale() {
-  static const unsigned scale = [] {
-    const char *value = std::getenv("RGL_RENDER_SCALE");
-    return value && std::string(value) == "2" ? 2U : 1U;
-  }();
-  return scale;
+struct DisplaySettings {
+  unsigned scale = 2;
+  std::string mode = "fit";
+};
+DisplaySettings display;
+
+bool save_preference(const std::string &file, const std::string &value) {
+  const auto temporary = file + "." + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
+  std::ofstream output(temporary, std::ios::trunc);
+  output << value << '\n';
+  output.close();
+  std::error_code error;
+  if (output)
+    std::filesystem::rename(temporary, file, error);
+  if (output && !error)
+    return true;
+  std::filesystem::remove(temporary, error);
+  checkpoint_notification("Could not save display setting");
+  return false;
 }
+
+unsigned render_scale() { return display.scale; }
+
+void clear_render_targets() {
+  for (auto &[address, target] : render_targets) {
+    if (delete_framebuffers)
+      delete_framebuffers(1, &target.framebuffer);
+    glDeleteTextures(1, &target.color);
+    if (delete_renderbuffers)
+      delete_renderbuffers(1, &target.depth);
+  }
+  render_targets.clear();
+}
+
+void apply_display(DisplaySettings next) {
+  if (next.scale != display.scale) {
+    SDL_GL_MakeCurrent(window, context);
+    clear_render_targets();
+  }
+  display = next;
+  const bool stretch = next.mode == "stretch";
+  SDL_RenderSetIntegerScale(presentation_renderer, next.mode == "integer" ? SDL_TRUE : SDL_FALSE);
+  SDL_RenderSetLogicalSize(presentation_renderer, stretch ? 0 : 480, stretch ? 0 : 272);
+  dirty = true;
+  std::fprintf(stderr, "[display] render=%ux%u scaling=%s\n",
+               480 * display.scale, 272 * display.scale,
+               display.mode.c_str());
+}
+
 RenderTarget *target_for(std::uint32_t address, std::uint32_t width,
                          std::uint32_t height, std::uint32_t stride,
                          std::uint32_t format) {
@@ -617,6 +792,9 @@ void draw_batch(const Batch &batch) {
   glDepthMask(GL_TRUE);
 }
 
+#include "display_filter.hpp"
+
+CpuFrame* captureForMenu{};
 void render() {
   if (!context || !window || !presentation_window)
     return;
@@ -669,9 +847,15 @@ void render() {
   if (found == render_targets.end())
     found = render_targets.find(display_address);
   std::uint64_t before_present{};
-  if (cpu_source || found == render_targets.end()) {
+  static DisplayFilter filter;
+  const bool use_cpu = cpu_source || found == render_targets.end();
+  if (!captureForMenu && filter.draw(use_cpu ? nullptr : &found->second, cpu)) {
     before_present = SDL_GetPerformanceCounter();
-    present_software_frame(cpu);
+    present_software_frame(filter.frame);
+  } else if (use_cpu) {
+    before_present = SDL_GetPerformanceCounter();
+    if (captureForMenu) *captureForMenu = cpu;
+    else present_software_frame(cpu);
   } else {
     const auto &target = found->second;
     const auto copy_width = std::min(target.width, 480U) * render_scale();
@@ -694,7 +878,8 @@ void render() {
     for (std::size_t i = 3U; i < target_copy.pixels.size(); i += 4U)
       target_copy.pixels[i] = 255U;
     before_present = SDL_GetPerformanceCounter();
-    present_software_frame(target_copy);
+    if (captureForMenu) *captureForMenu = target_copy;
+    else present_software_frame(target_copy);
   }
   const auto after_present = SDL_GetPerformanceCounter();
   static FILE* frame_trace = []() -> FILE* {
@@ -838,6 +1023,25 @@ void initialize_frontend() {
                  SDL_GetError());
     return;
   }
+  SDL_SetWindowMinimumSize(presentation_window, 480, 272);
+  DisplaySettings initial;
+  std::string scale, mode;
+  std::ifstream("render-scale.txt") >> scale;
+  std::ifstream("display-scale.txt") >> mode;
+  if (const auto *value = std::getenv("RGL_RENDER_SCALE"))
+    scale = value;
+  if (const auto *value = std::getenv("RGL_DISPLAY_SCALE"))
+    mode = value;
+  if (scale.size() == 1 && scale[0] >= '1' && scale[0] <= '4')
+    initial.scale = scale[0] - '0';
+  if (mode == "integer" || mode == "stretch")
+    initial.mode = mode;
+  std::ifstream("filter.txt") >> filterIndex;
+  if (filterIndex >= std::size(filterNames)) filterIndex = 0;
+  std::ifstream("smoothing-percent.txt") >> smoothingPercent;
+  smoothingPercent = std::clamp(smoothingPercent, 0, 100);
+  std::fprintf(stderr, "[filter] %s smooth=%d\n", filterNames[filterIndex], smoothingPercent);
+  apply_display(initial);
   SDL_RendererInfo renderer_info{};
   SDL_GetRendererInfo(presentation_renderer, &renderer_info);
   std::fprintf(stderr, "[psprism:opengl] presentation renderer=%s flags=%x\n",
@@ -849,6 +1053,7 @@ void initialize_frontend() {
 void set_verbose_logging(bool enabled) {
   verbose.store(enabled, std::memory_order_relaxed);
 }
+#include "terminal.hpp"
 void run_event_loop() {
   initialize_frontend();
   if (!window || !context || !presentation_window)
@@ -867,9 +1072,38 @@ void run_event_loop() {
 #ifdef __linux__
   open_raw_dpad();
 #endif
+  DisplaySettings confirmed = display;
+  auto finishPreview = [&](bool cancel) {
+    if (cancel || SDL_GetTicks64() >= revert_at) {
+      apply_display(confirmed);
+    } else if (save_preference("render-scale.txt",
+                               std::to_string(display.scale))) {
+      confirmed.scale = display.scale;
+      checkpoint_notification("Render scale saved");
+    } else {
+      apply_display(confirmed);
+    }
+    revert_at = 0;
+    dirty = true;
+  };
+  auto menuInput = [&](SDL_Keycode code) {
+    try {
+      terminal::input(code, confirmed);
+    } catch (const std::exception &error) {
+      std::fprintf(stderr, "[terminal] %s\n", error.what());
+      terminal::show(terminal::Page::Home);
+      terminal::status = "OPERATION FAILED - CHECK LOG";
+    }
+  };
+  revert_at = 0;
   while (!exit_requested.load(std::memory_order_relaxed)) {
+    if (revert_at && SDL_GetTicks64() >= revert_at) {
+      apply_display(confirmed);
+      revert_at = 0;
+      checkpoint_notification("Display restored");
+    }
     const auto loop_start=SDL_GetPerformanceCounter();
-    Runtime::instance().service_checkpoints();
+    if (!terminal::active()) Runtime::instance().service_checkpoints();
     const auto loop_state=SDL_GetPerformanceCounter();
     if(checkpoint_status_until && SDL_GetTicks64() >= checkpoint_status_until) {
       SDL_SetWindowTitle(presentation_window,"Rengoku: The Tower of Purgatory");
@@ -877,18 +1111,84 @@ void run_event_loop() {
     }
     SDL_Event e{};
     while (SDL_PollEvent(&e)) {
+      if (e.type == SDL_WINDOWEVENT) terminal::redraw = true;
+      if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.which == controller_id &&
+          e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
+        if (revert_at) finishPreview(true);
+        else if (terminal::active()) terminal::close();
+        else terminal::open();
+        continue;
+      }
       if (e.type == SDL_QUIT ||
           (e.type == SDL_WINDOWEVENT &&
            e.window.event == SDL_WINDOWEVENT_CLOSE &&
            e.window.windowID == SDL_GetWindowID(presentation_window)))
         exit_requested.store(true, std::memory_order_relaxed);
       else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+        const auto sym = e.key.keysym.sym;
+        if ((sym == SDLK_RETURN || sym == SDLK_KP_ENTER) &&
+            (e.key.keysym.mod & KMOD_ALT) && e.type == SDL_KEYDOWN) {
+          if (!e.key.repeat) {
+            const bool full = SDL_GetWindowFlags(presentation_window) & SDL_WINDOW_FULLSCREEN;
+            if (SDL_SetWindowFullscreen(presentation_window,
+                                        full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+              checkpoint_notification(SDL_GetError());
+            dirty = true;
+            terminal::redraw = true;
+          }
+          continue;
+        }
+        if (terminal::active()) {
+          if (e.type == SDL_KEYDOWN && !e.key.repeat) menuInput(sym);
+          continue;
+        }
+        if (sym == SDLK_ESCAPE && !revert_at && e.type == SDL_KEYDOWN && !e.key.repeat) {
+          terminal::open();
+          continue;
+        }
+        if (!e.key.repeat && e.type == SDL_KEYDOWN) {
+          if (sym == SDLK_F12) {
+            const unsigned next = (filterIndex + 1) % std::size(filterNames);
+            if (save_preference("filter.txt", std::to_string(next))) {
+              filterIndex = next;
+              checkpoint_notification(std::string("Filter: ") + filterNames[next]);
+              std::fprintf(stderr, "[filter] %s\n", filterNames[next]);
+              dirty = true;
+            }
+            continue;
+          }
+          if (sym == SDLK_F11) {
+            const std::string mode = display.mode == "fit" ? "integer" :
+                                     display.mode == "integer" ? "stretch" : "fit";
+            if (save_preference("display-scale.txt", mode)) {
+              confirmed.mode = mode;
+              apply_display({display.scale, mode});
+              checkpoint_notification("Display scaling saved: " + mode);
+            }
+            continue;
+          }
+          if (sym == SDLK_F9 || sym == SDLK_F10) {
+            const auto scale = sym == SDLK_F10 ? std::min(4U, display.scale + 1)
+                                               : std::max(1U, display.scale - 1);
+            if (scale != display.scale) {
+              apply_display({scale, display.mode});
+              preview_scale = scale;
+              revert_at = scale == confirmed.scale ? 0 : SDL_GetTicks64() + 10000;
+            }
+            continue;
+          }
+          if (revert_at && (sym == SDLK_RETURN || sym == SDLK_KP_ENTER ||
+                            sym == SDLK_ESCAPE)) {
+            finishPreview(sym == SDLK_ESCAPE);
+            continue;
+          }
+        }
         if (e.key.repeat == 0 && e.type == SDL_KEYDOWN &&
             (e.key.keysym.sym == SDLK_F5 || e.key.keysym.sym == SDLK_F8)) {
           const char* configured = std::getenv("RGL_STATE_FILE");
           const auto path = configured ? std::filesystem::path(configured)
               : std::filesystem::current_path()/"states"/"slot1.rgs";
-          if (e.key.keysym.sym == SDLK_F5) Runtime::instance().save_checkpoint(path);
+          if (e.key.keysym.sym == SDLK_F5) quicksave(path, !configured);
           else Runtime::instance().load_checkpoint(path);
         } else if (e.key.repeat == 0)
           key(e.key.keysym.sym, e.type == SDL_KEYDOWN);
@@ -912,6 +1212,7 @@ void run_event_loop() {
         std::fprintf(stderr, "[psprism:opengl] gamepad disconnected\n");
       } else if (e.type == SDL_CONTROLLERAXISMOTION &&
                  e.caxis.which == controller_id) {
+        if (terminal::active() || terminal::waitRelease) continue;
         if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)
           controller_x.store(e.caxis.value, std::memory_order_relaxed);
         else if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)
@@ -919,7 +1220,14 @@ void run_event_loop() {
       } else if ((e.type == SDL_CONTROLLERBUTTONDOWN ||
                  e.type == SDL_CONTROLLERBUTTONUP) &&
                  e.cbutton.which == controller_id) {
+        if (terminal::active() || terminal::waitRelease) continue;
         const bool down = e.type == SDL_CONTROLLERBUTTONDOWN;
+        if (revert_at && down && (e.cbutton.button == SDL_CONTROLLER_BUTTON_A ||
+                                  e.cbutton.button == SDL_CONTROLLER_BUTTON_B)) {
+          finishPreview(e.cbutton.button == SDL_CONTROLLER_BUTTON_B);
+          terminal::waitRelease=true;
+          continue;
+        }
         std::uint32_t m{};
         switch (e.cbutton.button) {
         case SDL_CONTROLLER_BUTTON_DPAD_UP:
@@ -1009,24 +1317,57 @@ void run_event_loop() {
       if (static_cast<Sint32>(raw_dpad_until[2] - now) > 0) mask |= psp_down;
       if (static_cast<Sint32>(raw_dpad_until[3] - now) > 0) mask |= psp_left;
 #endif
-      const auto previous = controller_buttons.exchange(mask,
-          std::memory_order_relaxed);
-      latched.fetch_or(mask & ~previous, std::memory_order_relaxed);
-      controller_x.store(x, std::memory_order_relaxed);
-      controller_y.store(y, std::memory_order_relaxed);
-      if (std::getenv("RGL_GAMEPAD_LOG") != nullptr &&
-          (mask != previous || std::abs(x) > 8000 || std::abs(y) > 8000)) {
-        static std::uint32_t log_count{};
-        if (++log_count % 30U == 1U || mask != previous)
-          std::fprintf(stderr, "[psprism:gamepad] buttons=%06x hat=%u x=%d y=%d\n",
-                       mask, hat, x, y);
+      if (terminal::active() || terminal::waitRelease) {
+        if (y < -20000)
+          mask |= psp_up;
+        if (y > 20000)
+          mask |= psp_down;
+        if (x < -20000)
+          mask |= psp_left;
+        if (x > 20000)
+          mask |= psp_right;
+        auto pressed = mask & ~terminal::lastPad;
+        terminal::lastPad = mask;
+        if (!mask)
+          terminal::waitRelease = false;
+        if (terminal::active() && !terminal::waitRelease) {
+          if (pressed & psp_circle)
+            menuInput(SDLK_ESCAPE);
+          else if (pressed & psp_cross)
+            menuInput(SDLK_RETURN);
+          else if (pressed & psp_up)
+            menuInput(SDLK_UP);
+          else if (pressed & psp_down)
+            menuInput(SDLK_DOWN);
+          else if (pressed & psp_left)
+            menuInput(SDLK_LEFT);
+          else if (pressed & psp_right)
+            menuInput(SDLK_RIGHT);
+        }
+        terminal::clearInput();
+      } else {
+        const auto previous =
+            controller_buttons.exchange(mask, std::memory_order_relaxed);
+        latched.fetch_or(mask & ~previous, std::memory_order_relaxed);
+        controller_x.store(x, std::memory_order_relaxed);
+        controller_y.store(y, std::memory_order_relaxed);
+        if (std::getenv("RGL_GAMEPAD_LOG") != nullptr &&
+            (mask != previous || std::abs(x) > 8000 || std::abs(y) > 8000)) {
+          static std::uint32_t log_count{};
+          if (++log_count % 30U == 1U || mask != previous)
+            std::fprintf(stderr,
+                         "[psprism:gamepad] buttons=%06x hat=%u x=%d y=%d\n",
+                         mask, hat, x, y);
+        }
       }
     }
-    const auto loop_input=SDL_GetPerformanceCounter();
-    if (dirty.exchange(false, std::memory_order_relaxed))
+    const auto loop_input = SDL_GetPerformanceCounter();
+    if (terminal::active())
+      terminal::draw();
+    else if (dirty.exchange(false, std::memory_order_relaxed))
       render();
     const auto loop_render=SDL_GetPerformanceCounter();
-    SDL_Delay(1);
+    SDL_Delay(terminal::active()?8:1);
     const auto loop_end=SDL_GetPerformanceCounter();
     const double loop_ms=1000.0/SDL_GetPerformanceFrequency();
     if(std::getenv("RGL_FRAME_TIMES") && (loop_end-loop_start)*loop_ms>25.0)
@@ -1034,6 +1375,8 @@ void run_event_loop() {
         loop_end*loop_ms,(loop_state-loop_start)*loop_ms,(loop_input-loop_state)*loop_ms,
         (loop_render-loop_input)*loop_ms,(loop_end-loop_render)*loop_ms);
   }
+  terminal::close();
+  terminal::shell.reset();
 #ifdef __linux__
   if (raw_dpad_fd >= 0) { close(raw_dpad_fd); raw_dpad_fd = -1; }
 #endif
@@ -1089,12 +1432,7 @@ void reset_checkpoint_renderer() {
   framebuffer_sources.reset();
   for(auto& [key,t]:texture_cache)glDeleteTextures(1,&t.id);
   texture_cache.clear();
-  for(auto& [address,t]:render_targets) {
-    if(delete_framebuffers)delete_framebuffers(1,&t.framebuffer);
-    glDeleteTextures(1,&t.color);
-    if(delete_renderbuffers)delete_renderbuffers(1,&t.depth);
-  }
-  render_targets.clear();
+  clear_render_targets();
   buttons=0;controller_buttons=0;latched=0;raw_dpad_latched=0;
   dirty=true;
 }

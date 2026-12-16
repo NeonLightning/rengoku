@@ -1,10 +1,17 @@
 #include "audio_engine.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 
 namespace refract::host {
+
+// Keep the device clock running even when the user mutes audio.
+std::atomic<int>& playback_volume() {
+  static std::atomic<int> volume{std::getenv("RGL_MUTE") ? 0 : 100};
+  return volume;
+}
 
 AudioEngine::AudioEngine()
     : channels_(std::make_unique<std::array<Channel, channel_count>>()),
@@ -143,11 +150,12 @@ std::uint32_t AudioEngine::consume(std::int16_t* interleaved_stereo,
     source.space_available.notify_all();
   }
 
+  const int volume = playback_volume().load(std::memory_order_relaxed);
   for (std::size_t sample = 0U; sample < sample_count; ++sample) {
     interleaved_stereo[sample] = static_cast<std::int16_t>(
         std::clamp<std::int32_t>((*mix_samples_)[sample],
                                  std::numeric_limits<std::int16_t>::min(),
-                                 std::numeric_limits<std::int16_t>::max()));
+                                 std::numeric_limits<std::int16_t>::max()) * volume / 100);
   }
 
   consumed_frames_.fetch_add(maximum_consumed, std::memory_order_relaxed);

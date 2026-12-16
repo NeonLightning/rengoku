@@ -29,6 +29,50 @@ else()
   set(PSPRECOMP_GENERATED ${PSPRECOMP_FUNCTIONS}
     src/generated/dispatch.cpp)
 endif()
+# Add game-specific hooks to private build copies. Keep the recompiler and
+# original generated files unchanged, including when using native unity builds.
+set(hooks_dir "${CMAKE_CURRENT_BINARY_DIR}/combat")
+file(MAKE_DIRECTORY "${hooks_dir}")
+function(rgl_hook function_id label module callback)
+  set(name "func_${function_id}.cpp")
+  set(source "${CMAKE_CURRENT_SOURCE_DIR}/src/generated/${name}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+  file(READ "${source}" body)
+  if(NOT body MATCHES "pc_${label}:;")
+    message(FATAL_ERROR "Missing ${callback} hook in ${name}")
+  endif()
+  string(REPLACE "pc_${label}:;" "pc_${label}:; ::rengoku::${module}::${callback}(state);" body "${body}")
+  file(CONFIGURE OUTPUT "${hooks_dir}/${name}"
+    CONTENT "#include <rengoku_runtime/${module}.hpp>\n${body}" @ONLY)
+  set(hook_names ${hook_names} "${name}" PARENT_SCOPE)
+  if(NOT PSPRECOMP_NATIVE_UNITY)
+    list(REMOVE_ITEM PSPRECOMP_GENERATED "${source}")
+    list(APPEND PSPRECOMP_GENERATED "${hooks_dir}/${name}")
+    set(PSPRECOMP_GENERATED "${PSPRECOMP_GENERATED}" PARENT_SCOPE)
+  endif()
+endfunction()
+rgl_hook(000065e8 000065e8 intro advance)
+rgl_hook(00006418 00006418 intro hideLogos)
+rgl_hook(0006e160 0006e160 cheats refill)
+rgl_hook(00091de8 00091e88 cheats cooldown)
+rgl_hook(00091ea8 00091efc cheats consume)
+rgl_hook(00092e78 0009306c cheats damage)
+foreach(unit IN LISTS PSPRECOMP_NATIVE_UNITY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unit}")
+  file(READ "${unit}" includes)
+  foreach(hook IN LISTS hook_names)
+    string(FIND "${includes}" "${hook}" found)
+    if(found EQUAL -1)
+      continue()
+    endif()
+    get_filename_component(name "${unit}" NAME)
+    configure_file("${unit}" "${hooks_dir}/${name}" COPYONLY)
+    list(REMOVE_ITEM PSPRECOMP_GENERATED "${unit}")
+    list(APPEND PSPRECOMP_GENERATED "${hooks_dir}/${name}")
+    break()
+  endforeach()
+endforeach()
+
 file(GLOB PSPRECOMP_PATCHES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/patches/*.cpp")
 
@@ -93,8 +137,8 @@ if(DEFINED RGL_GAME_OUTPUT_DIRECTORY)
   set_target_properties(rengoku PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${RGL_GAME_OUTPUT_DIRECTORY}")
 endif()
 set_target_properties(rengoku PROPERTIES
-  BUILD_RPATH "$ORIGIN/.support/sdk/usr/lib"
-  INSTALL_RPATH "$ORIGIN/.support/sdk/usr/lib")
+  BUILD_RPATH "$ORIGIN/sdk/usr/lib"
+  INSTALL_RPATH "$ORIGIN/sdk/usr/lib")
 target_include_directories(rengoku PRIVATE
   . include src/generated patches platform platform/linux)
 target_link_libraries(rengoku PRIVATE RengokuRuntime)
@@ -131,4 +175,20 @@ endif()
 
 if(COMMAND rengoku_runtime_deploy)
   rengoku_runtime_deploy(rengoku)
+endif()
+
+# The game runs inside .support, separately from the launcher's Qt DLLs.
+if(WIN32 AND MINGW)
+  foreach(dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
+    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" "-print-file-name=${dll}"
+      OUTPUT_VARIABLE path OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT IS_ABSOLUTE "${path}")
+      get_filename_component(compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+      unset(runtime_dll)
+      find_file(runtime_dll "${dll}" PATHS "${compiler_dir}" "/usr/x86_64-w64-mingw32/bin" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED NO_CACHE)
+      set(path "${runtime_dll}")
+    endif()
+    add_custom_command(TARGET rengoku POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${path}" "$<TARGET_FILE_DIR:rengoku>")
+  endforeach()
 endif()

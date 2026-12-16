@@ -50,6 +50,7 @@ cd -- "$game_dir"
 "$support_dir/bin/psprism" hydrate --project "$game_dir" --input "$iso"
 cmake -S "$game_dir" -B "$game_dir/build/linux" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DRGL_DESKTOP_DIALOGS=OFF \
-    "-DRGL_GAME_OUTPUT_DIRECTORY=$install_dir"
+    "-DRGL_GAME_OUTPUT_DIRECTORY=$support_dir"
 cmake --build "$game_dir/build/linux" --target rengoku --parallel "$jobs"
-printf 'Built %s/rengoku\nOpen the launcher and select the same ISO to run it.\n' "$install_dir"
+printf '%s\n' "$iso" > "$game_dir/disc-image.txt"
+printf 'Built %s/rengoku\nOpen Rengoku Launcher to play.\n' "$support_dir"

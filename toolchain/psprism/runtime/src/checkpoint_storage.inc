@@ -148,6 +148,29 @@ struct CheckpointBarrier {
   }
   ~CheckpointBarrier(){execution.reset();checkpoint::resume();}
 };
+// The frontend owns this barrier on its event thread. Save/load from the
+// terminal must reuse it so the guest stays parked until the menu closes.
+static thread_local std::unique_ptr<CheckpointBarrier> terminal_pause;
+static thread_local std::uint64_t frozen_elapsed;
+
+bool pause_for_terminal(bool pause) {
+  if (pause == bool(terminal_pause)) return true;
+  auto& impl = Runtime::instance().implementation();
+  if (pause) {
+    try {
+      terminal_pause = std::make_unique<CheckpointBarrier>(impl);
+      frozen_elapsed = impl.elapsed_microseconds();
+    } catch (const std::exception& e) {
+      host::checkpoint_notification(std::string("Cannot pause: ") + e.what());
+      return false;
+    }
+  } else {
+    impl.start_monotonic_microseconds = host::monotonic_microseconds() - frozen_elapsed;
+    terminal_pause.reset();
+  }
+  return true;
+}
+
 static void checkpoint_supported(Implementation& i) {
   if(mpeg_state::has_media_engines())throw std::runtime_error("wait until movie playback has finished before saving/loading");
   if(i.active_utility || i.savedata_status || i.osk_status || i.message_dialog_status)
@@ -181,7 +204,7 @@ static std::unique_ptr<checkpoint::Image> capture_checkpoint(Implementation& i) 
   for(auto& [id,state]:checkpoint::active){s.live.insert(id);if(!d.threads.contains(id))throw std::runtime_error("unregistered guest thread");}
   checkpoint::Archive audio;
   audio(atrac_state::decoders());audio.reading=true;audio(s.atrac);
-  s.elapsed=i.elapsed_microseconds();
+  s.elapsed=terminal_pause ? frozen_elapsed : i.elapsed_microseconds();
   s.channels=audio_state::channels();s.output2=audio_state::output2();s.controls=ctrl_state::settings();s.sas=sas_state::cores();
   for(auto& [id,fd]:i.files) {
     checkpoint::OpenFile f;
@@ -345,6 +368,7 @@ static void apply_checkpoint(Implementation& i,checkpoint::Image& s,bool startup
   i.files=std::move(opened);
   i.open_file_info=std::move(opened_info);
   i.displayed_frames=d.displayed_frames.load();i.submitted_ge_lists=d.submitted_ge_lists.load();
+  if (terminal_pause) frozen_elapsed = s.elapsed;
   i.start_monotonic_microseconds=host::monotonic_microseconds()-s.elapsed;
   i.start_unix_seconds=d.start_unix_seconds;
   audio_state::channels()=s.channels;audio_state::output2()=s.output2;
@@ -375,7 +399,11 @@ static void apply_checkpoint(Implementation& i,checkpoint::Image& s,bool startup
 bool Runtime::save_checkpoint(const std::filesystem::path& path) {
   try {
     std::unique_ptr<checkpoint::Image> image;
-    {CheckpointBarrier barrier(*implementation_);image=capture_checkpoint(*implementation_);}
+    {
+      std::optional<CheckpointBarrier> barrier;
+      if (!terminal_pause) barrier.emplace(*implementation_);
+      image=capture_checkpoint(*implementation_);
+    }
     write_checkpoint(path,*image);
     host::checkpoint_notification("Saved "+path.stem().string());
     std::fprintf(stderr,"[savestate] saved %s (%zu guest threads)\n",path.string().c_str(),image->live.size());
@@ -386,7 +414,12 @@ bool Runtime::load_checkpoint(const std::filesystem::path& path,bool startup) {
   try {
     auto image=read_checkpoint(path,*implementation_);
     if(startup)apply_checkpoint(*implementation_,*image,true);
-    else {CheckpointBarrier barrier(*implementation_);checkpoint_supported(*implementation_);apply_checkpoint(*implementation_,*image,false);}
+    else {
+      std::optional<CheckpointBarrier> barrier;
+      if (!terminal_pause) barrier.emplace(*implementation_);
+      checkpoint_supported(*implementation_);
+      apply_checkpoint(*implementation_,*image,false);
+    }
     host::checkpoint_notification("Loaded "+path.stem().string());
     std::fprintf(stderr,"[savestate] loaded %s\n",path.string().c_str());return true;
   }catch(const std::exception& e){std::fprintf(stderr,"[savestate] load failed: %s\n",e.what());host::checkpoint_notification(std::string("Load failed: ")+e.what());return false;}

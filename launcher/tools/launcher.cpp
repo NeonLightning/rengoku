@@ -1,26 +1,39 @@
+#include "../../toolchain/psprism/runtime/include/rengoku_runtime/cheats.hpp"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSettings>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOptionFrame>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <algorithm>
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -88,7 +101,6 @@ static QString executableName(const QString &name) {
 }
 
 class Launcher final : public QWidget {
-  Q_OBJECT
   QPixmap art_{":/tools/sentinel.png"};
   QPoint dragOffset_;
   bool dragging_ = false;
@@ -246,7 +258,13 @@ public:
     panel->setFixedWidth(410);
     outer->addWidget(panel);
     outer->addStretch();
-    auto *layout = new QVBoxLayout(panel);
+    auto *stack = new QStackedWidget(panel);
+    auto *shell = new QVBoxLayout(panel);
+    shell->setContentsMargins(0, 0, 0, 0);
+    shell->addWidget(stack);
+    auto *home = new QWidget;
+    stack->addWidget(home);
+    auto *layout = new QVBoxLayout(home);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     auto label = [](QString text, QString name) {
@@ -282,45 +300,15 @@ public:
     isoRow->addWidget(browse);
     layout->addLayout(isoRow);
     layout->addSpacing(21);
-    auto *fields = new QHBoxLayout;
-    fields->setSpacing(14);
-    auto field = [&](QString name, QComboBox *box, int stretch) {
-      auto *col = new QVBoxLayout;
-      col->setSpacing(9);
-      col->addWidget(label(name, "caption"));
-      col->addWidget(box);
-      box->setAccessibleName(name);
-      box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-      box->setCursor(Qt::PointingHandCursor);
-      fields->addLayout(col, stretch);
-    };
-    state_ = new QComboBox;
-    state_->addItem("New game");
-    QDir stateDir(gameRoot() + "/states");
-    for (const auto &f : stateDir.entryList({"*.rgs"}, QDir::Files, QDir::Name))
-      state_->addItem(QFileInfo(f).completeBaseName());
-    state_->setCurrentText(settings.value("state", "New game").toString());
-    scale_ = new QComboBox;
-    scale_->addItem("1×", "1");
-    scale_->addItem("2×", "2");
-    scale_->setCurrentIndex(settings.value("scale", "2").toString() == "1" ? 0
-                                                                           : 1);
-    field("CHECKPOINT", state_, 2);
-    field("RENDER SCALE", scale_, 1);
-    layout->addLayout(fields);
-    layout->addSpacing(20);
-    rule();
-    layout->addSpacing(6);
-    fullscreen_ =
-        new Switch("Fullscreen", settings.value("fullscreen", false).toBool());
-    mute_ =
-        new Switch("Mute game audio", settings.value("mute", false).toBool());
-
-    playMovie_ = new Switch("Play tutorial video",
-                            settings.value("playTutorial", false).toBool());
-    for (auto *sw : {fullscreen_, mute_, playMovie_})
-      layout->addWidget(sw);
-    layout->addSpacing(6);
+    auto *navigation = new QHBoxLayout;
+    navigation->setSpacing(12);
+    auto *saves = new QPushButton("Save States…");
+    auto *openSettings = new QPushButton("Settings");
+    navigation->addWidget(saves, 1);
+    navigation->addWidget(openSettings, 1);
+    layout->addLayout(navigation);
+    connect(saves, &QPushButton::clicked, this, [this] { browseStates(); });
+    layout->addSpacing(24);
     rule();
     layout->addSpacing(24);
     auto *buttons = new QHBoxLayout;
@@ -342,7 +330,183 @@ public:
     foot->addWidget(openLog);
     layout->addLayout(foot);
     layout->addStretch();
-    for (auto *b : {browse, build_, run_, openLog})
+    auto settingsPage = [stack, label](const QString &title) {
+      auto *page = new QWidget;
+      stack->addWidget(page);
+      auto *column = new QVBoxLayout(page);
+      column->setContentsMargins(0, 0, 0, 0);
+      column->setSpacing(10);
+      column->addStretch();
+      auto *heading = label(title, "title");
+      heading->setStyleSheet("font-size:36px;");
+      column->addWidget(heading);
+      column->addSpacing(8);
+      return column;
+    };
+    auto *menu = settingsPage("SETTINGS");
+    auto *preferences = settingsPage("GRAPHICS");
+    auto *gameOptions = settingsPage("GAME OPTIONS");
+    auto *cheatsPage = settingsPage("CHEATS");
+    auto *cheatsButton = new QPushButton("Cheats");
+    auto *graphicsButton = new QPushButton("Graphics");
+    auto *gameButton = new QPushButton("Game Options");
+    menu->addWidget(graphicsButton);
+    menu->addWidget(
+        label("Resolution, scaling, filters and fullscreen", "status"));
+    menu->addSpacing(10);
+    menu->addWidget(gameButton);
+    menu->addWidget(
+        label("Audio, intro logos, tutorial and save states", "status"));
+    menu->addSpacing(10);
+    menu->addWidget(cheatsButton);
+    menu->addWidget(label("Health, elixir, weapons and one-hit options", "status"));
+    menu->addSpacing(18);
+    for (const auto &choice : rengoku::cheats::choices) {
+      const auto key = QStringLiteral("cheats/") + choice.key;
+      auto *sw = new Switch(choice.label, settings.value(key, false).toBool());
+      cheats_.append(sw);
+      cheatsPage->addWidget(sw);
+      connect(sw, &QCheckBox::toggled, this, [key](bool on) {
+        QSettings("Rengoku", "Rengoku Launcher").setValue(key, on);
+      });
+    }
+    cheatsPage->addWidget(label("Applies on every launch. In-game changes last<br>"
+                                "for one session. Saves can keep changed stats.", "status"));
+    auto *video = new QGridLayout;
+    preferences->addLayout(video);
+    video->addWidget(label("RENDER SCALE", "caption"), 0, 0);
+    scale_ = new QComboBox;
+    scale_->setAccessibleName("Render scale");
+    scale_->setCursor(Qt::PointingHandCursor);
+    for (int factor = 1; factor <= 4; ++factor) {
+      scale_->addItem(QString("%1×   ·   %2 × %3")
+                          .arg(factor)
+                          .arg(480 * factor)
+                          .arg(272 * factor),
+                      QString::number(factor));
+    }
+    const int savedScale =
+        scale_->findData(settings.value("scale", "2").toString());
+    scale_->setCurrentIndex(savedScale < 0 ? 1 : savedScale);
+    video->addWidget(scale_, 1, 0);
+    video->addWidget(label("DISPLAY SCALING", "caption"), 0, 1);
+    display_ = new QComboBox;
+    display_->setAccessibleName("Display scaling");
+    display_->addItem("Fit to window", "fit");
+    display_->addItem("Integer scale", "integer");
+    display_->addItem("Stretch to fill", "stretch");
+    const int savedMode =
+        display_->findData(settings.value("displayScale", "fit").toString());
+    display_->setCurrentIndex(savedMode < 0 ? 0 : savedMode);
+    video->addWidget(display_, 1, 1);
+    video->addWidget(label("GRAPHICS FILTER", "caption"), 2, 0, 1, 2);
+    filter_ = new QComboBox;
+    filter_->setAccessibleName("Graphics filter");
+    for (auto name : {"Original", "Bilinear", "Sharp Bilinear (scanlines)",
+                      "Advanced AA", "LCD3x", "Sharp Bilinear", "Scale2x"})
+      filter_->addItem(name, QString::number(filter_->count()));
+    video->addWidget(filter_, 3, 0, 1, 2);
+    auto *strength = new QHBoxLayout;
+    strength->addWidget(label("SMOOTHING", "caption"));
+    smooth_ = new QSlider(Qt::Horizontal);
+    smooth_->setAccessibleName("Smoothing percentage");
+    smooth_->setRange(0, 10);
+    smooth_->setPageStep(1);
+    smooth_->setStyleSheet(
+        "QSlider::groove:horizontal{height:4px;background:#414546;} "
+        "QSlider::sub-page:horizontal{background:#ff795c;} "
+        "QSlider::handle:horizontal{width:14px;margin:-5px "
+        "0;border-radius:7px;background:#ffd8bc;}");
+    strength->addWidget(smooth_, 1);
+    auto *percent = label("0%", "caption");
+    percent->setFixedSize(56, 32);
+    percent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    strength->addWidget(percent);
+    preferences->addLayout(strength);
+    connect(smooth_, &QSlider::valueChanged, percent, [percent](int step) {
+      percent->setText(QString::number(step * 10) + "%");
+    });
+    connect(filter_, &QComboBox::currentIndexChanged, this,
+            [this] { saveDisplaySetting(filter_, "filter.txt"); });
+    QFile smoothing(gameRoot() + "/smoothing-percent.txt");
+    if (smoothing.open(QIODevice::ReadOnly))
+      smooth_->setValue(smoothing.readLine(32).trimmed().toInt() / 10);
+    connect(smooth_, &QSlider::valueChanged, this, [this](int value) {
+      if (!smooth_->isSliderDown())
+        writeDisplaySetting("smoothing-percent.txt",
+                            QByteArray::number(value * 10));
+    });
+    connect(smooth_, &QSlider::sliderReleased, this, [this] {
+      writeDisplaySetting("smoothing-percent.txt",
+                          QByteArray::number(smooth_->value() * 10));
+    });
+    preferences->addSpacing(6);
+    autoload_ = new Switch("Autoload latest save state",
+                           settings.value("autoload", true).toBool());
+    fullscreen_ =
+        new Switch("Fullscreen", settings.value("fullscreen", false).toBool());
+    mute_ =
+        new Switch("Mute game audio", settings.value("mute", false).toBool());
+    skipLogos_ = new Switch("Skip intro logos", settings.value("skipLogos", true).toBool());
+    skipTutorial_ = new Switch("Skip tutorial video",
+                               !settings.value("playTutorial", false).toBool());
+    for (auto *sw : {fullscreen_, mute_, skipLogos_, skipTutorial_, autoload_}) {
+      (sw == fullscreen_ ? preferences : gameOptions)->addWidget(sw);
+      connect(sw, &QCheckBox::toggled, this, [this] { persist(); });
+    }
+    syncDisplaySettings();
+    connect(scale_, &QComboBox::currentIndexChanged, this,
+            [this] { saveDisplaySetting(scale_, "render-scale.txt"); });
+    connect(display_, &QComboBox::currentIndexChanged, this,
+            [this] { saveDisplaySetting(display_, "display-scale.txt"); });
+    connect(autoload_, &QCheckBox::toggled, this,
+            [this] { refreshContinue(); });
+    preferences->addSpacing(8);
+    auto *keys =
+        label("<b>Alt+Enter</b> &nbsp; Toggle fullscreen<br>"
+              "<b>F11</b> &nbsp; Cycle display scaling and save<br>"
+              "<b>F12</b> &nbsp; Cycle graphics filters and save<br>"
+              "<b>F9</b> &nbsp; Lower resolution &nbsp; · &nbsp; <b>F10</b> "
+              "&nbsp; Raise resolution<br>"
+              "<b>Enter</b> &nbsp; Save the new resolution for future runs<br>"
+              "<b>Esc</b> &nbsp; Cancel, or wait 10 seconds to revert.",
+              "status");
+    keys->setStyleSheet("QLabel {font-size:13px; color:#d0d1c8;}");
+    preferences->addWidget(keys);
+    preferences->addSpacing(4);
+    gameOptions->addSpacing(12);
+    gameOptions->addWidget(label("<b>F5</b> &nbsp; Create a quicksave<br>"
+                                 "<b>F8</b> &nbsp; Load the current quicksave",
+                                 "status"));
+    gameOptions->addSpacing(12);
+
+    auto linkPage = [this, stack](QPushButton *button, QWidget *parentPage,
+                                  QVBoxLayout *column, QWidget *first) {
+      auto *page = column->parentWidget();
+      auto *back = new QPushButton("BACK");
+      back->setObjectName("action");
+      back->setProperty("primary", true);
+      back->setCursor(Qt::PointingHandCursor);
+      column->addWidget(back);
+      column->addStretch();
+      connect(button, &QPushButton::clicked, this, [stack, page, first] {
+        stack->setCurrentWidget(page);
+        first->setFocus();
+      });
+      connect(back, &QPushButton::clicked, this, [stack, parentPage, button] {
+        stack->setCurrentWidget(parentPage);
+        button->setFocus();
+      });
+      auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), page);
+      escape->setContext(Qt::WidgetWithChildrenShortcut);
+      connect(escape, &QShortcut::activated, back, &QPushButton::click);
+    };
+    linkPage(openSettings, home, menu, graphicsButton);
+    linkPage(graphicsButton, menu->parentWidget(), preferences, scale_);
+    linkPage(gameButton, menu->parentWidget(), gameOptions, mute_);
+    linkPage(cheatsButton, menu->parentWidget(), cheatsPage, cheats_.first());
+    for (auto *b : {browse, saves, openSettings, graphicsButton, gameButton, cheatsButton,
+                    build_, run_, openLog})
       b->setCursor(Qt::PointingHandCursor);
     const bool built = QFileInfo(gameExecutable()).isExecutable();
     run_->setEnabled(built);
@@ -370,8 +534,16 @@ public:
     connect(build_, &QPushButton::clicked, this, [this] { begin(); });
     connect(run_, &QPushButton::clicked, this, [this] {
       persist();
-      launchGame();
+      refreshContinue();
+      launchGame(autoload_->isChecked() ? latestState_ : QString());
     });
+    auto *refresh = new QTimer(this);
+    connect(refresh, &QTimer::timeout, this, [this] {
+      syncDisplaySettings();
+      refreshContinue();
+    });
+    refresh->start(1500);
+    refreshContinue();
     connect(openLog, &QPushButton::clicked, this, [this] { openBuildLog(); });
     process_->setProcessChannelMode(QProcess::MergedChannels);
     connect(process_, &QProcess::readyReadStandardOutput, this, [this] {
@@ -464,22 +636,51 @@ private:
     }
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
   }
+  void syncDisplaySettings() {
+    auto read = [this](QComboBox *box, const QString &name) {
+      QFile file(gameRoot() + "/" + name);
+      if (!file.open(QIODevice::ReadOnly))
+        return;
+      const int index =
+          box->findData(QString::fromUtf8(file.readLine(32)).trimmed());
+      if (index >= 0 && index != box->currentIndex()) {
+        const QSignalBlocker guard(box);
+        box->setCurrentIndex(index);
+      }
+    };
+    read(scale_, "render-scale.txt");
+    read(display_, "display-scale.txt");
+    read(filter_, "filter.txt");
+  }
+
+  void saveDisplaySetting(QComboBox *box, const QString &name) {
+    writeDisplaySetting(name, box->currentData().toString().toUtf8());
+  }
+  void writeDisplaySetting(const QString &name, QByteArray value) {
+    QSaveFile file(gameRoot() + "/" + name);
+    value += '\n';
+    if (!file.open(QIODevice::WriteOnly) || file.write(value) != value.size() ||
+        !file.commit()) {
+      QMessageBox::warning(this, "Display settings", file.errorString());
+      syncDisplaySettings();
+      return;
+    }
+    persist();
+  }
+
   void persist() {
     QSettings s("Rengoku", "Rengoku Launcher");
     s.setValue("iso", iso_->text());
     s.setValue("fullscreen", fullscreen_->isChecked());
     s.setValue("mute", mute_->isChecked());
-    s.setValue("playTutorial", playMovie_->isChecked());
+    s.setValue("skipLogos", skipLogos_->isChecked());
+    s.setValue("playTutorial", !skipTutorial_->isChecked());
+    s.setValue("autoload", autoload_->isChecked());
+    s.setValue("displayScale", display_->currentData().toString());
     s.setValue("scale", scale_->currentData().toString());
-    s.setValue("state", state_->currentText());
   }
   QString gameExecutable() const {
-    const auto adjacent =
-        QDir(bundleRoot()).filePath(executableName("rengoku"));
-    if (QFileInfo(adjacent).isExecutable())
-      return adjacent;
-    return gameRoot() + "/" + buildDirectory() + "/" +
-           executableName("rengoku");
+    return QDir(bundleRoot() + "/.support").filePath(executableName("rengoku"));
   }
   QString pspdecryptPath() const {
     const QDir app(QCoreApplication::applicationDirPath());
@@ -641,7 +842,8 @@ private:
                        "Ninja",
                        "-DCMAKE_BUILD_TYPE=Release",
                        "-DRGL_DESKTOP_DIALOGS=OFF",
-                       "-DRGL_GAME_OUTPUT_DIRECTORY=" + bundleRoot()};
+                       "-DRGL_GAME_OUTPUT_DIRECTORY=" + bundleRoot() +
+                           "/.support"};
 #ifdef Q_OS_WIN
       const auto sdk = windowsSdk();
       if (!sdk.isEmpty()) {
@@ -677,9 +879,224 @@ private:
       b->style()->polish(b);
       b->update();
     }
+    rememberDiscImage();
     status_->setText("Build complete. Ready to run.");
   }
-  void launchGame() {
+  QString latestState_;
+
+  QFileInfoList saves() const {
+    QDir dir(gameRoot() + "/states");
+    auto files = dir.entryInfoList({"*.rgs"}, QDir::Files | QDir::NoSymLinks);
+    QDir history(dir.filePath("quicksaves"));
+    files += history.entryInfoList({"previous.rgs", "older.rgs"},
+                                   QDir::Files | QDir::NoSymLinks);
+    std::stable_sort(files.begin(), files.end(),
+                     [](const auto &a, const auto &b) {
+                       return a.lastModified() > b.lastModified();
+                     });
+    return files;
+  }
+
+  static QString saveTitle(const QFileInfo &file) {
+    if (file.dir().dirName() == "quicksaves")
+      return file.fileName() == "previous.rgs" ? "Previous quicksave"
+                                               : "Older quicksave";
+    return file.fileName() == "slot1.rgs" ? "Quicksave"
+                                          : file.completeBaseName();
+  }
+
+  void refreshContinue() {
+    const auto files = saves();
+    latestState_ =
+        files.isEmpty() ? QString() : files.first().absoluteFilePath();
+    const bool resume = autoload_->isChecked() && !files.isEmpty();
+    run_->setText(resume ? "▶  CONTINUE" : "▶  RUN");
+    run_->setToolTip(!resume ? "Start a new game"
+                             : "Load " + saveTitle(files.first()) + " · " +
+                                   files.first().lastModified().toString(
+                                       "yyyy-MM-dd hh:mm:ss"));
+  }
+
+  void browseStates() {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Save States");
+    dialog.resize(610, 535);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(12);
+    auto *help = new QLabel(
+        "F5 saves  ·  F8 loads the latest quicksave  ·  Two backups are kept");
+    layout->addWidget(help);
+    auto *list = new QListWidget;
+    list->setIconSize(QSize(160, 91));
+    list->setStyleSheet(
+        "QListWidget {border:1px solid #454b48;} QListWidget::item "
+        "{padding:8px;border-bottom:1px solid #373e3b;} "
+        "QListWidget::item:selected {background:#643125;color:white;}");
+    layout->addWidget(list);
+    auto *actions = new QHBoxLayout;
+    auto *fresh = new QPushButton("New Game");
+    auto *name = new QPushButton;
+    auto *remove = new QPushButton("Delete…");
+    auto *load = new QPushButton("Load State");
+    load->setObjectName("action");
+    load->setProperty("primary", true);
+    for (auto *button : {fresh, name, remove, load})
+      actions->addWidget(button);
+    layout->addLayout(actions);
+    const auto selected = [list] {
+      return list->currentItem()
+                 ? list->currentItem()->data(Qt::UserRole).toString()
+                 : QString();
+    };
+    const auto rotating = [&] {
+      QFileInfo file(selected());
+      return file.fileName().compare("slot1.rgs", Qt::CaseInsensitive) == 0 ||
+             file.dir().dirName() == "quicksaves";
+    };
+    const auto updateActions = [&] {
+      name->setText(rotating() ? "Save a Copy…" : "Rename…");
+      name->setEnabled(!selected().isEmpty());
+      remove->setEnabled(!selected().isEmpty());
+      load->setEnabled(!selected().isEmpty() && run_->isEnabled());
+      fresh->setEnabled(run_->isEnabled());
+    };
+    connect(list, &QListWidget::currentRowChanged, &dialog, updateActions);
+    const auto populate = [&](const QString &preferred) {
+      list->clear();
+      int row = 0;
+      for (const auto &file : saves()) {
+        const auto path = file.absoluteFilePath();
+        const auto stamp =
+            file.lastModified().toString("ddd, MMM d yyyy  ·  hh:mm:ss");
+        QPixmap preview(path + ".bmp");
+        if (preview.isNull()) {
+          preview = QPixmap(160, 91);
+          preview.fill(QColor("#242a29"));
+          QPainter painter(&preview);
+          painter.setPen(QColor("#aaaead"));
+          painter.drawText(preview.rect(), Qt::AlignCenter, "No preview");
+        }
+        auto *item = new QListWidgetItem(QIcon(preview),
+                                         saveTitle(file) + "\n" + stamp, list);
+        item->setData(Qt::UserRole, path);
+        item->setToolTip(file.fileName());
+        item->setData(Qt::UserRole + 1, file.lastModified());
+        if (path == preferred)
+          row = list->count() - 1;
+      }
+      if (!list->count()) {
+        auto *empty = new QListWidgetItem(
+            "Press F5 during gameplay to create your first save state.", list);
+        empty->setFlags(Qt::NoItemFlags);
+      } else
+        list->setCurrentRow(row);
+      updateActions();
+    };
+    populate(latestState_);
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+      const auto path = selected();
+      if (path.isEmpty())
+        return;
+      const auto stamp =
+          list->currentItem()->data(Qt::UserRole + 1).toDateTime();
+      QMessageBox confirm(QMessageBox::Warning, "Delete save state",
+                          QString("Permanently delete “%1” and its preview?")
+                              .arg(saveTitle(QFileInfo(path))),
+                          QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+      confirm.setTextFormat(Qt::PlainText);
+      confirm.setDefaultButton(QMessageBox::Cancel);
+      if (confirm.exec() != QMessageBox::Yes)
+        return;
+      if (QFileInfo(path).lastModified() != stamp) {
+        QMessageBox::warning(
+            &dialog, "Save States",
+            "The selected save changed. Check the refreshed list.");
+      } else if (!QFile::remove(path)) {
+        QMessageBox::warning(&dialog, "Save States",
+                             "Could not delete this save state.");
+      } else if (QFile::exists(path + ".bmp") &&
+                 !QFile::remove(path + ".bmp")) {
+        QMessageBox::warning(
+            &dialog, "Save States",
+            "The save was deleted, but its preview could not be removed.");
+      }
+      refreshContinue();
+      populate(latestState_);
+    });
+    connect(name, &QPushButton::clicked, &dialog, [&] {
+      const auto path = selected();
+      const bool copy = rotating();
+      bool ok = false;
+      const auto title =
+          QInputDialog::getText(
+              &dialog, copy ? "Save a Copy" : "Rename Save State", "Save name",
+              QLineEdit::Normal, saveTitle(QFileInfo(path)), &ok)
+              .trimmed();
+      if (!ok)
+        return;
+      static const QRegularExpression invalid(
+          R"re([<>:"/\\|?*\x00-\x1f]|[.]$|^(slot1|con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$))re",
+          QRegularExpression::CaseInsensitiveOption);
+      if (title.isEmpty() || title.size() > 80 || title.contains(invalid)) {
+        QMessageBox::warning(&dialog, "Invalid name",
+                             "Choose a valid filename of up to 80 characters. "
+                             "The name slot1 is reserved.");
+        return;
+      }
+      const auto dest = gameRoot() + "/states/" + title + ".rgs";
+      if (dest == path)
+        return;
+      const auto preview = path + ".bmp";
+      const bool hasImage = QFile::exists(preview);
+      if (QFile::exists(dest) || QFile::exists(dest + ".bmp") ||
+          (hasImage && !QFile::copy(preview, dest + ".bmp"))) {
+        QMessageBox::warning(
+            &dialog, "Save States",
+            "Choose another name or check folder permissions.");
+        return;
+      }
+      if (!(copy ? QFile::copy(path, dest) : QFile::rename(path, dest))) {
+        if (hasImage)
+          QFile::remove(dest + ".bmp");
+        QMessageBox::warning(
+            &dialog, "Save States",
+            "Could not save the file. Check the name and folder permissions.");
+        return;
+      }
+      if (!copy && hasImage)
+        QFile::remove(preview);
+      refreshContinue();
+      populate(dest);
+    });
+    connect(fresh, &QPushButton::clicked, &dialog, [&] { dialog.done(2); });
+    connect(load, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(list, &QListWidget::itemDoubleClicked, load, &QPushButton::click);
+    const int result = dialog.exec();
+    if (result == QDialog::Rejected)
+      return;
+    persist();
+    launchGame(result == 2 ? QString() : selected());
+  }
+
+  void rememberDiscImage() {
+    QSaveFile file(gameRoot() + "/disc-image.txt");
+    const auto path = isoPath_.toUtf8() + '\n';
+    if (!file.open(QIODevice::WriteOnly) || file.write(path) != path.size() ||
+        !file.commit())
+      qWarning("Cannot save the direct-launch ISO path: %s",
+               qPrintable(file.errorString()));
+  }
+
+  void launchGame(const QString &state) {
+    syncDisplaySettings();
+    if (!state.isEmpty() && !QFileInfo(state).isFile()) {
+      refreshContinue();
+      QMessageBox::warning(
+          this, "Save States",
+          "This save is no longer available. Choose another save state.");
+      return;
+    }
     isoPath_ = QFileInfo(iso_->text()).absoluteFilePath();
     if (!QFileInfo(isoPath_).isFile()) {
       QMessageBox::warning(this, "ISO not found",
@@ -689,14 +1106,17 @@ private:
     QStringList args{"--disc-image", isoPath_,
                      "--disc-root",  gameRoot() + "/disc",
                      "--scale",      scale_->currentData().toString()};
+    args << "--display-scale" << display_->currentData().toString();
     args << (fullscreen_->isChecked() ? "--fullscreen" : "--windowed");
     args << (mute_->isChecked() ? "--mute" : "--audio");
-    args << (playMovie_->isChecked() ? "--play-tutorial-fmv"
-                                     : "--skip-tutorial-fmv");
-    if (state_->currentText() != "New game")
-      args << "--load-state"
-           << gameRoot() + "/states/" + state_->currentText() + ".rgs";
-    qint64 pid = 0;
+    args << (skipLogos_->isChecked() ? "--skip-intro-logos" : "--show-intro-logos");
+    args << (skipTutorial_->isChecked() ? "--skip-tutorial-fmv"
+                                        : "--play-tutorial-fmv");
+    for (int i = 0; i < cheats_.size(); ++i)
+      if (cheats_[i]->isChecked())
+        args << "--cheat" << rengoku::cheats::choices[i].key;
+    if (!state.isEmpty())
+      args << "--load-state" << state;
     const auto exe = gameExecutable();
     if (!QFileInfo(exe).isExecutable()) {
       QMessageBox::information(
@@ -704,19 +1124,26 @@ private:
           "Build the game from your ISO before running it.");
       return;
     }
-    if (!QProcess::startDetached(exe, args, gameRoot(), &pid)) {
+    if (!QProcess::startDetached(exe, args, gameRoot())) {
       QMessageBox::critical(this, "Launch failed",
                             "Could not start the native game executable.");
       return;
     }
-    status_->setText(QString("Rengoku started (process %1).").arg(pid));
+    rememberDiscImage();
+    close();
   }
   QLineEdit *iso_{};
   QCheckBox *fullscreen_{};
   QCheckBox *mute_{};
-  QCheckBox *playMovie_{};
+  QCheckBox *skipLogos_{};
+  QCheckBox *skipTutorial_{};
   QComboBox *scale_{};
-  QComboBox *state_{};
+  QComboBox *display_{};
+  QComboBox *filter_{};
+  QSlider *smooth_{};
+  QCheckBox *autoload_{};
+  QList<QCheckBox *> cheats_;
+
   QLabel *status_{};
   QPushButton *build_{};
   QPushButton *run_{};
@@ -725,7 +1152,6 @@ private:
   QString isoPath_;
   int stage_{};
 };
-#include "launcher.moc"
 // Set plugin paths before QApplication loads a platform backend. The ELF
 // RPATH resolves Qt itself, and child processes inherit the build environment.
 static void configureBundle() {

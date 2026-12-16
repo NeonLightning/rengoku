@@ -1,5 +1,9 @@
 #pragma once
+#include <rengoku_runtime/cheats.hpp>
+#include <rengoku_runtime/intro.hpp>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <cstring>
 #include <map>
 #include <optional>
@@ -12,11 +16,14 @@ namespace rengoku_cli {
 struct Options {
   bool help{};
   bool mute{};
+  bool skipLogos{true};
+  unsigned cheats{};
   std::map<std::string,std::optional<std::string>> settings{
-    {"RGL_FULLSCREEN",std::nullopt}, {"RGL_RENDER_SCALE","2"},
+    {"RGL_FULLSCREEN",std::nullopt}, {"RGL_RENDER_SCALE",std::nullopt},
+    {"RGL_DISPLAY_SCALE",std::nullopt},
     {"RGL_SKIP_TUTORIAL_FMV","1"}, {"RGL_LOAD_STATE",std::nullopt},
     {"RGL_STATE_FILE",std::nullopt}, {"RGL_STATE_CONTROL",std::nullopt},
-    {"RGL_DISC_ROOT",std::nullopt}, {"RGL_DISC_IMAGE",std::nullopt},
+    {"RGL_GAME_ROOT",std::nullopt}, {"RGL_DISC_ROOT",std::nullopt}, {"RGL_DISC_IMAGE",std::nullopt},
     {"RGL_WRITABLE_ROOT",std::nullopt}, {"RGL_TEXTURE_HASH","xxh3"},
     {"RGL_RENDER_LOG",std::nullopt}, {"RGL_GE_TIMING",std::nullopt},
     {"RGL_FRAME_TIMES",std::nullopt}, {"RGL_GAMEPAD_LOG",std::nullopt},
@@ -27,15 +34,9 @@ struct Options {
   void apply() const {
     for (const auto& [key, value] : settings)
       set_environment(key.c_str(), value ? value->c_str() : nullptr);
-#ifdef _WIN32
+    rengoku::intro::skipLogos = skipLogos;
+    rengoku::cheats::flags.store(cheats);
     set_environment("RGL_MUTE", mute ? "1" : nullptr);
-#else
-    if (mute)
-      set_environment("SDL_AUDIODRIVER", "dummy");
-    else if (const auto* driver = std::getenv("SDL_AUDIODRIVER");
-             driver && std::strcmp(driver, "dummy") == 0)
-      set_environment("SDL_AUDIODRIVER", nullptr);
-#endif
   }
 
 private:
@@ -51,6 +52,7 @@ private:
 inline Options parse(int argc,const char* const* argv) {
   Options result;
   const std::map<std::string,std::string> values{
+    {"--display-scale","RGL_DISPLAY_SCALE"},
     {"--scale","RGL_RENDER_SCALE"},{"--render-scale","RGL_RENDER_SCALE"},
     {"--load-state","RGL_LOAD_STATE"},{"--state-file","RGL_STATE_FILE"},
     {"--state-control","RGL_STATE_CONTROL"},{"--disc-root","RGL_DISC_ROOT"},
@@ -67,6 +69,18 @@ inline Options parse(int argc,const char* const* argv) {
     const auto equal=option.find('=');
     std::optional<std::string> attached;
     if(equal!=std::string::npos){attached=option.substr(equal+1);option.resize(equal);}
+    if(option == "--cheat") {
+      if (!attached && i + 1 == argc) throw std::runtime_error("missing cheat name");
+      const std::string name = attached ? *attached : argv[++i];
+      unsigned index = 0;
+      for (auto &choice : rengoku::cheats::choices) {
+        if (name == choice.key) break;
+        ++index;
+      }
+      if (index == rengoku::cheats::Count) throw std::runtime_error("unknown cheat: " + name);
+      result.cheats |= 1u << index;
+      continue;
+    }
     if(auto found=values.find(option);found!=values.end()) {
       std::string value;
       if(attached)value=*attached;
@@ -76,8 +90,10 @@ inline Options parse(int argc,const char* const* argv) {
         value=argv[++i];
       }
       if(value.empty())throw std::runtime_error("empty value for "+option);
-      if(found->second=="RGL_RENDER_SCALE" && value!="1" && value!="2")
-        throw std::runtime_error("--scale must be 1 or 2");
+      if(found->second=="RGL_RENDER_SCALE" && value!="1" && value!="2" && value!="3" && value!="4")
+        throw std::runtime_error("--scale must be 1, 2, 3 or 4");
+      if(found->second=="RGL_DISPLAY_SCALE" && value!="fit" && value!="integer" && value!="stretch")
+        throw std::runtime_error("--display-scale must be fit, integer or stretch");
       if(found->second=="RGL_TEXTURE_HASH" && value!="xxh3" && value!="fnv")
         throw std::runtime_error("--texture-hash must be xxh3 or fnv");
       result.settings[found->second]=std::move(value);
@@ -85,6 +101,8 @@ inline Options parse(int argc,const char* const* argv) {
     }
     if(attached)throw std::runtime_error(option+" does not accept a value");
     if(option=="--help" || option=="-h")result.help=true;
+    else if(option=="--show-intro-logos")result.skipLogos=false;
+    else if(option=="--skip-intro-logos")result.skipLogos=true;
     else if(option=="--mute")result.mute=true;
     else if(option=="--audio")result.mute=false;
     else if(option=="--windowed")result.settings["RGL_FULLSCREEN"]=std::nullopt;
@@ -93,17 +111,52 @@ inline Options parse(int argc,const char* const* argv) {
     else if(auto found=enabled.find(option);found!=enabled.end())result.settings[found->second]="1";
     else throw std::runtime_error("unknown option: "+option);
   }
+  // A direct launch from .support has the same data directory as the
+  // launcher. Resolve explicit relative arguments before entering it.
+  namespace fs = std::filesystem;
+  if (!result.help && argc && argv[0]) {
+    const auto folder = fs::weakly_canonical(argv[0]).parent_path();
+    if (folder.filename() == ".support") {
+      auto& settings = result.settings;
+      const auto root = folder / "game";
+      for (const char* key : {"RGL_LOAD_STATE","RGL_STATE_FILE","RGL_STATE_CONTROL",
+                              "RGL_DISC_ROOT","RGL_DISC_IMAGE","RGL_WRITABLE_ROOT","RGL_FRAME_TIMES"}) {
+        auto& value = settings.at(key);
+        if (value) value = fs::absolute(*value).string();
+      }
+      if (!settings["RGL_DISC_ROOT"]) {
+        if (!fs::is_directory(root / "disc" / "PSP_GAME" / "USRDIR"))
+          throw std::runtime_error("Missing extracted disc. Open Rengoku Launcher and select Build.");
+        settings["RGL_DISC_ROOT"] = (root / "disc").string();
+      }
+      settings["RGL_GAME_ROOT"] = root.string();
+      if (!settings["RGL_WRITABLE_ROOT"])
+        settings["RGL_WRITABLE_ROOT"] = (root / "ms0").string();
+      if (!settings["RGL_DISC_IMAGE"]) {
+        std::ifstream input(root / "disc-image.txt");
+        std::string path;
+        if (std::getline(input, path) && !path.empty()) {
+          const auto image = fs::u8path(path);
+          if (fs::is_regular_file(image)) settings["RGL_DISC_IMAGE"] = image.string();
+        }
+      }
+    }
+  }
   return result;
 }
 inline void usage(std::ostream& out) {
   out << R"(Usage: rengoku [options]
 
 Playback and display:
+  --cheat NAME              Repeat for health, elixir, weapons, cooldown, kill or overkill
   --mute                    Disable audio (audio is enabled by default)
   --audio                   Enable audio explicitly
   --fullscreen              Fullscreen; default is windowed
   --windowed                Windowed explicitly
-  --scale 1|2               Rendering scale (default: 2; alias --render-scale)
+  --display-scale fit|integer|stretch  Scale the picture to the display
+  --scale 1|2|3|4           Override saved resolution (initially 2x; alias --render-scale)
+  --skip-intro-logos         Skip both logos before the opening movie (default)
+  --show-intro-logos         Show both logos before the opening movie
   --skip-tutorial-fmv        Skip the post-name tutorial video (default)
   --play-tutorial-fmv        Play that tutorial video
 
