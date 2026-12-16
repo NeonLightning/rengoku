@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Check an unpacked Rengoku release before packing it for RecompLauncher."""
+import json
+from pathlib import Path
+import sys
+
+repo = Path(__file__).resolve().parents[1]
+root = Path(sys.argv[1]).resolve()
+windows = (root / 'Rengoku Launcher.exe').is_file()
+app = (root / 'AppRun').is_file()
+suffix = '.exe' if windows else ''
+profile = json.loads((repo / 'recomplauncher.json').read_text())
+if app:
+    for phase in ('prepare', 'start'):
+        profile[phase]['program'] = ['rengoku-linux-x86_64.AppImage']
+if json.loads((root / 'recomplauncher.json').read_text()) != profile:
+    sys.exit('Missing or outdated RecompLauncher profile')
+program = 'Rengoku Launcher' + suffix
+for phase in ('prepare', 'start'):
+    if not app and program not in profile[phase]['program']:
+        sys.exit(f'{phase} does not name {program}')
+for name in (program, 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SDK-SOURCES.txt',
+             '.support/bin/psprism' + suffix, '.support/bin/pspdecrypt' + suffix,
+             '.support/sdk/bin/g++' + suffix, '.support/game/project.toml',
+             '.support/sdk/bin/ninja.exe' if windows else '.support/prebuilt/libRengokuRuntime.a'):
+    if not (root / name).is_file():
+        sys.exit(f'Missing release file: {name}')
+for name in ('game/platform/linux/launch_options.hpp', 'game/CMakeLists.txt',
+             'toolchain/psprism/runtime/src/host/linux_frontend.cpp'):
+    if (root / '.support' / name).read_bytes() != (repo / name).read_bytes():
+        sys.exit(f'Stale release source: {name}')
+private = {'recompdata', 'disc', 'psp_game', 'states', 'ms0', 'logs', '.git',
+           'guest_image.bin', 'relocations.bin', 'disc-image.txt', 'eboot.bin',
+           'rengoku', 'rengoku.exe', 'filter.txt', 'render-scale.txt',
+           'smoothing-percent.txt', 'display-scale.txt', '.pid'}
+for path in root.rglob('*'):
+    name = path.name.lower()
+    if (name in private or name.endswith(('.iso', '.cso', '.chd', '.pmf', '.prx', '.rgs', '.log'))
+            or path.match('**/src/generated/*')):
+        sys.exit(f'Private content in release: {path.relative_to(root)}')
+    if path.is_symlink() and (path.readlink().is_absolute() or
+                              not path.resolve().is_relative_to(root) or not path.exists()):
+        sys.exit(f'Nonportable link: {path.relative_to(root)}')
+print(f'RecompLauncher package checked: {root.name}')

@@ -51,6 +51,7 @@ for phase in ('prepare', 'start'):
     profile[phase]['program'] = ['rengoku-linux-x86_64.AppImage']
 path.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + '\n')
 PY
+python3 "$repo/tools/check-release.py" "$app"
 ARCH=x86_64 "$tools/appimagetool" --appimage-extract-and-run --no-appstream \
     --runtime-file "$tools/runtime-x86_64" --comp zstd --mksquashfs-opt=-Xcompression-level --mksquashfs-opt=12 "$app" "$tmp/rengoku.AppImage"
 install -m755 "$tmp/rengoku.AppImage" "$output"

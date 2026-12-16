@@ -37,7 +37,10 @@ mkdir -p "$support/game/platform/linux"
 python3 "$repo_dir/tools/deploy-windows-launcher.py" \
     "$source_dir/Rengoku Launcher.exe" "$source_dir/platforms/qwindows.dll" \
     "$source_dir" "$stage"
-cp -a "$source_dir/.support/"{bin,sdk,toolchain} "$support/"
+cp -a "$source_dir/.support/"{bin,sdk} "$support/"
+mkdir -p "$support/toolchain/psprism"
+cp -a "$source_dir/.support/toolchain/pspdecrypt" "$support/toolchain/"
+cp -a "$repo_dir/toolchain/psprism/"{include,runtime} "$support/toolchain/psprism/"
 install -m 644 "$repo_dir/game/"{CMakeLists.txt,Makefile,project.toml} "$support/game/"
 install -m 644 "$repo_dir/game/platform/linux/launch_options.hpp" "$support/game/platform/linux/"
 install -m 644 "$repo_dir/"{LICENSE,LICENSING.md,THIRD_PARTY_NOTICES.md,recomplauncher.json} "$stage/"
@@ -60,6 +63,7 @@ Open Rengoku Launcher.exe and select your Rengoku PSP ISO.
 Click Build once, then click Run. Keep your ISO available for Run.
 The build log is at .support/game/logs/launcher-build.log.
 TEXT
+python3 "$repo_dir/tools/check-release.py" "$stage"
 (cd "$scratch" && zip -q -5 -r "$scratch/builder.zip" "Rengoku Launcher")
 mv -f -- "$scratch/builder.zip" "$archive"
 printf '%s\n' "$archive"

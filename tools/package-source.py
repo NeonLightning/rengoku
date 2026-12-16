@@ -63,7 +63,12 @@ for raw in sorted(selected):
  src=Path(raw); dst=sdk/raw.lstrip('/'); dst.parent.mkdir(parents=True,exist_ok=True)
  if src.is_symlink():
   link=os.readlink(src)
-  if link.startswith('/usr/') and link in selected: link=os.path.relpath(sdk/link.lstrip('/'),dst.parent)
+  if link.startswith('/usr/'):
+   # License links may point at documentation excluded from the SDK.
+   if link.startswith('/usr/share/doc/') and src.is_file():
+    shutil.copy2(src,dst)
+    continue
+   link=os.path.relpath(sdk/link.lstrip('/'),dst.parent)
   if dst.exists() or dst.is_symlink(): dst.unlink()
   dst.symlink_to(link)
  else: shutil.copy2(src,dst)
@@ -142,7 +147,14 @@ still needs a Linux graphical session and working OpenGL/Mesa or vendor GPU
 drivers. PPSSPP is not required. pspdecrypt licensing and source are included
 under .support/toolchain/pspdecrypt.
 ''')
+# Drop links to pruned SDK components. Never depend on the host filesystem.
+for path in sdk.rglob('*'):
+ if path.is_symlink():
+  if not path.resolve().is_relative_to(sdk):
+   raise ValueError(f'SDK link escapes package: {path}')
+  if not path.exists(): path.unlink()
 stage.chmod(0o755)
+subprocess.run(['python3', str(ROOT/'tools/check-release.py'), str(stage)], check=True)
 with tarfile.open(archive.with_suffix('.partial'),'w:gz',compresslevel=6) as tf: tf.add(stage,arcname='Rengoku-Launcher')
 archive.with_suffix('.partial').replace(archive)
 print(archive)
