@@ -4,7 +4,7 @@ Rengoku Native Port is a native PC port (recompilation) of Rengoku: The Tower of
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-The repository contains the Qt launcher, PSPrism recompiler source, shared runtime and build configuration.
+To play, choose your own US PSP ISO (ULUS-10013) in RecompLauncher Easy Setup or Rengoku Launcher. Build once, then choose **Play** in RecompLauncher or **Run** in Rengoku Launcher. No game files are included.
 
 [Launcher and in-game screenshots](screenshots/MENUS.md) · [Compare all seven graphics filters](screenshots/FILTERS.md)
 
@@ -52,7 +52,9 @@ All three v0.4.0 packages include a [RecompLauncher profile](recomplauncher.json
 - The managed installation keeps a private ISO copy and generated game in `recompdata/game/` for play and future rebuilds. Repeating setup skips a current build.
 - Save states live in `recompdata/states/`, memory stick data in `recompdata/ms0/` and logs in `recompdata/logs/`. Regular Rengoku Launcher sessions keep their existing paths.
 - RecompLauncher exposes window mode, rendering scale, display scaling, audio, startup videos and all six cheats. Use **Esc** or **Guide** for filters, smoothing and the save browser.
-- Disc verification uses the [Redump PSP data mirrored by Libretro](https://github.com/libretro/libretro-database/blob/master/metadat/redump/Sony%20-%20PlayStation%20Portable.dat). Setup also checks the disc ID. Only ISO input is supported.
+- Disc verification uses the [Redump PSP data mirrored by Libretro](https://github.com/libretro/libretro-database/blob/master/metadat/redump/Sony%20-%20PlayStation%20Portable.dat). Setup also checks the disc ID. Only ISO input is supported. The verified US disc is 178,978,816 bytes with CRC32 `B86F96E9`. A different checksum does not earn the verified badge.
+
+**Source builds after v0.4.0** also expose all seven graphics filters and a 0–100% smoothing slider in RecompLauncher. Smoothing changes in steps of 10%. Leave the filter on **In-game setting** and the slider untouched to use your saved preferences. Managed sessions keep the last three setup and game logs in `recompdata/logs/`.
 
 ## In-game terminal
 
@@ -118,6 +120,8 @@ With the ISO selected, **Build** generates the game translation, import dispatch
 Source builds use installed system packages and graphics drivers. On CachyOS, `./build.sh --package-linux` prepares and packages the portable Linux builder without an ISO. It also needs `pacman-contrib` for `pactree`.
 
 Run `./build.sh --package-appimage` to create a Linux AppImage without game data. The packaging script uses curl and verifies the downloaded AppImage tools by SHA-256. To reuse a clean Linux release archive, run `./build.sh --package-appimage --input /path/to/linux.tar.gz --output dist/rengoku-linux-x86_64.AppImage`.
+
+For a release, use the same tarball as the AppImage input. The packaging scripts run `tools/check-release.py` on the staged folder. To check an unpacked download manually, run `python3 tools/check-release.py "/path/to/unpacked/folder"` from the matching source revision. Check the profile against the [RecompLauncher schema](https://recomplauncher.com/schema/recomplauncher.json) and test Easy Setup and Play using the [developer guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md).
 
 Pass the ISO path to build the game from a terminal.
 
