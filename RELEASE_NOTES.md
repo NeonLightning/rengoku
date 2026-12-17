@@ -1,12 +1,12 @@
-# Rengoku Native Port v0.5.1
+# Rengoku Native Port v0.5.2
 
 [Open in RecompLauncher](https://recomplauncher.com/game/rengoku) or download the Windows x64 ZIP, Linux x86_64 tarball or Linux AppImage below. Extract archives into their own writable folder. Each package includes the build tools. Supply your own US PSP ISO (ULUS-10013).
 
-- **Skip Easy Setup** now opens Rengoku Launcher using the same managed build, retained ISO and saves as Easy Setup. The AppImage stays in the managed installation.
-- RecompLauncher groups the 14 settings under Graphics, Game options and Cheats. The profile identifies OpenGL and the original 272-line display.
-- An explicit windowed choice takes priority over the Big Picture fullscreen default.
-- Missing builds and overlapping sessions now have specific error messages.
+- Smaller offline builders keep the C++ compiler and required libraries while removing unused SDK tools and libraries. No separate compiler installation is needed.
+- Navigate the launcher with the arrow keys, D-pad or left stick. Press Enter or A to select, and Esc or B to go back.
+- Use Left and Right to adjust settings. Tab and Shift+Tab or the shoulder buttons move between controls, including in the ISO picker.
+- The launcher highlights the selected control and waits for held controller inputs to be released when focus returns.
 
-Standalone installations retain their own data locations. If you previously used Skip Easy Setup, back up any standalone saves before updating. This release does not automatically migrate those files.
+Controller labels follow the Xbox layout. Use a keyboard for text entry.
 
-Tested on CachyOS with a fresh ISO build and managed launch checks. The Windows launcher was cross-compiled and its missing-build error was checked under Wine. Native Windows and Steam Deck remain unverified.
+Tested on CachyOS with keyboard and virtual controller input. A clean Linux ISO build completed, and the AppImage reused it without rebuilding. The Windows builder also completed a fresh ISO build under Wine. Physical controllers and native Windows remain unverified.

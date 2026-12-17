@@ -63,4 +63,5 @@ Open Rengoku Launcher.exe and select your Rengoku PSP ISO.
 Click Build once, then click Run. Keep your ISO available for Run.
 The build log is at .support/game/logs/launcher-build.log.
 TEXT
+python3 "$repo_dir/tools/trim-sdk.py" "$stage"
 python3 "$repo_dir/tools/pack-release.py" "$stage" "$archive"

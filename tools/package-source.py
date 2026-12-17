@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assemble a local Rengoku builder from the public source checkout on CachyOS x86_64."""
 from pathlib import Path
-import argparse, tempfile, os, shutil, subprocess, time
+import argparse, tempfile, os, shutil, subprocess, sys, time
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output', type=Path, help='Output .tar.gz file')
 args = parser.parse_args()
@@ -154,5 +154,6 @@ for path in sdk.rglob('*'):
    raise ValueError(f'SDK link escapes package: {path}')
   if not path.exists(): path.unlink()
 stage.chmod(0o755)
+subprocess.run([sys.executable, str(ROOT/"tools/trim-sdk.py"), str(stage)], check=True)
 subprocess.run(['python3', str(ROOT/'tools/pack-release.py'), str(stage), str(archive)], check=True)
 scratch.cleanup()

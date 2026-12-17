@@ -29,7 +29,23 @@ for name in ('game/platform/linux/launch_options.hpp', 'game/CMakeLists.txt',
              'toolchain/psprism/runtime/src/host/linux_frontend.cpp'):
     if (root / '.support' / name).read_bytes() != (repo / name).read_bytes():
         sys.exit(f'Stale release source: {name}')
-if not windows:
+sdk = root / '.support/sdk'
+if windows:
+    if not (root / 'SDL2.dll').is_file():
+        sys.exit('Missing launcher SDL2.dll')
+    for name in ('bin/cmake.exe', 'bin/ar.exe', 'bin/as.exe', 'bin/ld.exe',
+                 'lib/libopengl32.a', 'lib/libxaudio2_9.a', 'lib/libstdc++.dll.a',
+                 'sdl2/lib/libSDL2.dll.a', 'ffmpeg/include/libavcodec/avcodec.h'):
+        if not (sdk / name).is_file():
+            sys.exit(f'Missing Windows SDK file: {name}')
+    if not any(sdk.glob('lib/gcc/*/*/cc1plus.exe')):
+        sys.exit('Missing Windows C++ frontend')
+else:
+    for name in ('libSDL2-2.0.so.0', 'libOpenGL.so', 'libavformat.so',
+                 'libavcodec.so', 'libavutil.so', 'libswscale.so',
+                 'qt6/plugins/platforms/libqxcb.so'):
+        if not (sdk / 'usr/lib' / name).is_file():
+            sys.exit(f'Missing Linux runtime dependency: {name}')
     wrapper = (root / '.support/sdk/bin/g++').read_text()
     if '--sysroot="$SDK_ROOT"' not in wrapper:
         sys.exit('Bundled Linux compiler must use its own sysroot')
