@@ -78,6 +78,10 @@ public:
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    if (hasFocus()) {
+      p.setPen(QPen(QColor("#ffb89f"), 2));
+      p.drawLine(0, height() - 2, width(), height() - 2);
+    }
     p.setPen(hasFocus() || underMouse() ? QColor("#ffffff")
                                         : QColor("#dadbd3"));
     p.drawText(rect(), Qt::AlignLeft | Qt::AlignVCenter, text());
@@ -101,6 +105,7 @@ static QString executableName(const QString &name) {
 }
 
 #include "recomplauncher.hpp"
+#include "navigation.hpp"
 
 static QSettings launcherSettings() {
   if (!managedData().isEmpty())
@@ -228,7 +233,7 @@ public:
    QLineEdit,QComboBox,QPushButton {border:1px solid #505653;background:rgba(21,26,26,220);border-radius:4px;padding:0 12px;min-height:39px;}
    QLineEdit {font-size:14px;selection-background-color:#943321;}
    QComboBox:hover,QLineEdit:hover,QPushButton:hover {background:#272d2b;border-color:#979c93;}
-   QComboBox:focus,QLineEdit:focus,QPushButton:focus {border-color:#ff9278;}
+   QComboBox:focus,QLineEdit:focus,QPushButton:focus {border:2px solid #ffb89f;background:#492820;}
    QComboBox QAbstractItemView {background:#141817;color:#f6f4ec;selection-background-color:#853220;}
    QPushButton {font-weight:600;}
    QPushButton#action {min-height:48px;letter-spacing:2px;}
@@ -339,6 +344,9 @@ public:
     foot->addWidget(status_, 1);
     foot->addWidget(openLog);
     layout->addLayout(foot);
+    layout->addSpacing(14);
+    layout->addWidget(label("Arrows / D-pad    ·    Enter / A select    ·    Esc / B back",
+                            "status"));
     layout->addStretch();
     auto settingsPage = [stack, label](const QString &title) {
       auto *page = new QWidget;
@@ -426,7 +434,8 @@ public:
         "QSlider::groove:horizontal{height:4px;background:#414546;} "
         "QSlider::sub-page:horizontal{background:#ff795c;} "
         "QSlider::handle:horizontal{width:14px;margin:-5px "
-        "0;border-radius:7px;background:#ffd8bc;}");
+        "0;border-radius:7px;background:#ffd8bc;}"
+        "QSlider:focus{background:#74392a;border-radius:4px;}");
     strength->addWidget(smooth_, 1);
     auto *percent = label("0%", "caption");
     percent->setFixedSize(56, 32);
@@ -519,6 +528,18 @@ public:
     for (auto *b : {browse, saves, openSettings, graphicsButton, gameButton, cheatsButton,
                     build_, run_, openLog})
       b->setCursor(Qt::PointingHandCursor);
+    // Keep keyboard and controller order aligned with the page layouts.
+    QWidget *previous = iso_;
+    auto order = [&](QWidget *next) {
+      QWidget::setTabOrder(previous, next);
+      previous = next;
+    };
+    for (QWidget *w : QList<QWidget *>{browse, saves, openSettings, build_, run_,
+                                      openLog, graphicsButton, gameButton, cheatsButton,
+                                      scale_, display_, filter_, smooth_, fullscreen_,
+                                      mute_, skipLogos_, skipTutorial_, autoload_})
+      order(w);
+    for (auto *cheat : cheats_) order(cheat);
     const bool built = gameReady();
     run_->setEnabled(built);
     const auto missing = missingBuildTools();
@@ -538,7 +559,8 @@ public:
     connect(browse, &QPushButton::clicked, this, [this] {
       const auto p = QFileDialog::getOpenFileName(
           this, "Select your Rengoku PSP ISO", iso_->text(),
-          "PSP disc images (*.iso *.ISO);;All files (*)");
+          "PSP disc images (*.iso *.ISO);;All files (*)", nullptr,
+          QFileDialog::DontUseNativeDialog);
       if (!p.isEmpty())
         iso_->setText(p);
     });
@@ -948,7 +970,7 @@ private:
     auto *list = new QListWidget;
     list->setIconSize(QSize(160, 91));
     list->setStyleSheet(
-        "QListWidget {border:1px solid #454b48;} QListWidget::item "
+        "QListWidget {border:1px solid #454b48;} QListWidget:focus {border:2px solid #ffb89f;} QListWidget::item "
         "{padding:8px;border-bottom:1px solid #373e3b;} "
         "QListWidget::item:selected {background:#643125;color:white;}");
     layout->addWidget(list);
@@ -959,8 +981,10 @@ private:
     auto *load = new QPushButton("Load State");
     load->setObjectName("action");
     load->setProperty("primary", true);
-    for (auto *button : {fresh, name, remove, load})
+    for (auto *button : {fresh, name, remove, load}) {
+      button->setAutoDefault(false);
       actions->addWidget(button);
+    }
     layout->addLayout(actions);
     const auto selected = [list] {
       return list->currentItem()
@@ -1012,6 +1036,7 @@ private:
       updateActions();
     };
     populate(latestState_);
+    list->setFocus();
     connect(remove, &QPushButton::clicked, &dialog, [&] {
       const auto path = selected();
       if (path.isEmpty())
@@ -1041,6 +1066,7 @@ private:
       }
       refreshContinue();
       populate(latestState_);
+      list->setFocus();
     });
     connect(name, &QPushButton::clicked, &dialog, [&] {
       const auto path = selected();
@@ -1089,7 +1115,7 @@ private:
     });
     connect(fresh, &QPushButton::clicked, &dialog, [&] { dialog.done(2); });
     connect(load, &QPushButton::clicked, &dialog, &QDialog::accept);
-    connect(list, &QListWidget::itemDoubleClicked, load, &QPushButton::click);
+    connect(list, &QListWidget::itemActivated, load, &QPushButton::click);
     const int result = dialog.exec();
     if (result == QDialog::Rejected)
       return;
@@ -1234,6 +1260,7 @@ int main(int argc, char **argv) {
   QApplication::setOrganizationName("Rengoku");
   QApplication::setApplicationName("Rengoku Launcher");
   Launcher launcher;
+  LauncherNavigation navigation(&launcher);
   launcher.show();
   return app.exec();
 }

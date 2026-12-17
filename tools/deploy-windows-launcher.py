@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the Qt DLLs imported by the native launcher and its Windows plugin."""
+"""Copy the runtime DLLs imported by the native launcher and its Windows plugin."""
 import argparse
 from pathlib import Path
 import re
@@ -30,10 +30,10 @@ def close_dependencies(executable, plugin, qt_bin, output):
             if dependency := candidates.get(key):
                 copied[key] = dependency
                 pending.append(dependency)
-            elif key.startswith(("lib", "qt6")):
+            elif key.startswith(("lib", "qt6", "sdl2")):
                 missing.add(name)
     if missing:
-        raise SystemExit("Missing Qt runtime DLLs: " + ", ".join(sorted(missing)))
+        raise SystemExit("Missing launcher runtime DLLs: " + ", ".join(sorted(missing)))
     return copied.values()
 
 

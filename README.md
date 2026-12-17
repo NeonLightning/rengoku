@@ -22,6 +22,20 @@ Open [Rengoku in RecompLauncher](https://recomplauncher.com/game/rengoku) or dow
 2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
 3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
 
+### Launcher controls
+
+Keyboard and controller navigation is available in builds from the main branch after v0.5.1.
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Move between controls | Up / Down | D-pad or left stick up / down |
+| Adjust a value | Left / Right | D-pad or left stick left / right |
+| Select, toggle or open a list | Enter | A |
+| Go back or cancel | Esc | B |
+| Previous / next control, including in the ISO picker | Shift+Tab / Tab | LB / RB |
+
+Controller labels use the Xbox layout. Release the stick and buttons after switching back to the launcher to resume navigation. Use the keyboard for text entry.
+
 ### Linux AppImage
 
 From the download folder, run the following commands once to make the AppImage executable and open it.
