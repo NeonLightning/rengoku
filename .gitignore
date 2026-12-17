@@ -11,8 +11,8 @@
 /game/.psprecomp/
 /gamepad-mapping.json
 __pycache__/
-*.iso
-*.cso
+*.[iI][sS][oO]
+*.[cC][sS][oO]
 *.elf
 *.prx
 *.pbp

@@ -1,4 +1,5 @@
 #pragma once
+#include "cso.hpp"
 #include <QCryptographicHash>
 #include <QDirIterator>
 #include <QLockFile>
@@ -106,26 +107,13 @@ static int managedLaunch(QStringList args) {
   else if (!args.isEmpty())
     return error("Expected --game=PATH");
   const QString wrong =
-      "wrong-input game Select the US Rengoku PSP ISO (ULUS10013).";
+      "wrong-input game Select the US Rengoku PSP ISO or CSO (ULUS10013).";
   progress("0.02 Checking the disc image");
-  auto digest = [](const QString &path) {
-    QFile input(path);
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!input.open(QIODevice::ReadOnly) || !hash.addData(&input))
-      return QByteArray();
-    return hash.result().toHex();
-  };
-  if (!QFileInfo(source).isFile() ||
-      !source.endsWith(".iso", Qt::CaseInsensitive))
-    return error(wrong);
-  QFile image(source);
-  if (!image.open(QIODevice::ReadOnly) || !image.seek(16 * 2048 + 1) ||
-      image.read(5) != "CD001")
-    return error(wrong);
-  image.close();
-  const auto hash = digest(source);
-  if (hash.isEmpty())
-    return error(wrong);
+  const auto problem = disc::verifyAndImport(source, iso);
+  if (!problem.isEmpty())
+    return error(problem);
+  using disc::digest;
+  const QByteArray hash(RGL_DISC_SHA256);
   const QString prism = support + "/bin/" + executableName("psprism");
   const QStringList files = {"CMakeLists.txt", "Makefile", "project.toml",
                              "platform/linux/launch_options.hpp"};
@@ -163,18 +151,7 @@ static int managedLaunch(QStringList args) {
   for (auto &dir : QDir(data).entryInfoList(
            {".game.hydrate-*"}, QDir::Dirs | QDir::Hidden | QDir::NoSymLinks))
     QDir(dir.absoluteFilePath()).removeRecursively();
-  auto copy = [](QString from, QString to) {
-    QFile input(from);
-    QSaveFile out(to);
-    if (!input.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly))
-      return false;
-    while (!input.atEnd()) {
-      auto bytes = input.read(1024 * 1024);
-      if (bytes.isEmpty() || out.write(bytes) != bytes.size())
-        return false;
-    }
-    return out.commit();
-  };
+  using disc::copy;
   // Invalidate before replacing even the first staged file.
   if (ready.exists() && !ready.remove())
     return error("Cannot clear previous build marker.");

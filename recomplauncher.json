@@ -7,19 +7,17 @@
     {
       "id": "game",
       "role": "game",
-      "label": "Rengoku: The Tower of Purgatory (USA, ULUS10013) PSP ISO",
-      "help": "Setup keeps a private copy for play and future rebuilds.",
+      "label": "Rengoku: The Tower of Purgatory (USA, ULUS10013) PSP ISO or CSO",
+      "help": "Use the verified USA ISO or CISO v1. Setup verifies the expanded disc and keeps the ISO for play and rebuilds.",
       "formats": [
         {
           "type": "file",
           "extensions": [
-            "iso"
+            "iso",
+            "cso"
           ]
         }
       ],
-      "check": {
-        "iso9660": "UMD_DATA.BIN"
-      },
       "dumps": [
         {
           "name": "USA (ULUS-10013)",

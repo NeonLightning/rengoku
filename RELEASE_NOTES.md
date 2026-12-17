@@ -1,12 +1,11 @@
-# Rengoku Native Port v0.5.2
+# Rengoku Native Port v0.5.3
 
-[Open in RecompLauncher](https://recomplauncher.com/game/rengoku) or download the Windows x64 ZIP, Linux x86_64 tarball or Linux AppImage below. Extract archives into their own writable folder. Each package includes the build tools. Supply your own US PSP ISO (ULUS-10013).
+[Open in RecompLauncher](https://recomplauncher.com/game/rengoku) or download the Linux AppImage, Linux tarball or Windows ZIP below. Extract archives to a writable folder. Each package includes the offline build tools. Supply your own US PSP disc image (ULUS-10013).
 
-- Smaller offline builders keep the C++ compiler and required libraries while removing unused SDK tools and libraries. No separate compiler installation is needed.
-- Navigate the launcher with the arrow keys, D-pad or left stick. Press Enter or A to select, and Esc or B to go back.
-- Use Left and Right to adjust settings. Tab and Shift+Tab or the shoulder buttons move between controls, including in the ISO picker.
-- The launcher highlights the selected control and waits for held controller inputs to be released when focus returns.
+- Select a standard **CISO v1 (.cso)** or **ISO** in Rengoku Launcher or RecompLauncher Easy Setup. Both command-line builders accept either format.
+- Setup verifies the expanded ISO against the supported US disc's SHA-256 before building. A damaged or incorrect image leaves your existing disc and saves intact.
+- CSO setup needs about 171 MiB of temporary space in addition to the retained ISO and build files. Once setup completes, you can move the CSO. Standalone raw ISO builds still use the selected ISO directly.
 
-Controller labels follow the Xbox layout. Use a keyboard for text entry.
+ZISO and CSO v2 are unsupported. Compressed files may lack the raw ISO verification badge in RecompLauncher.
 
-Tested on CachyOS with keyboard and virtual controller input. A clean Linux ISO build completed, and the AppImage reused it without rebuilding. The Windows builder also completed a fresh ISO build under Wine. Physical controllers and native Windows remain unverified.
+Tested with fresh CSO builds on CachyOS and Windows under Wine. Linux gameplay reached the tutorial room. Native Windows gameplay remains unverified.

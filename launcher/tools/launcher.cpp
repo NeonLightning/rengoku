@@ -298,14 +298,14 @@ public:
     sub->setIndent(4);
     layout->addWidget(sub);
     layout->addSpacing(34);
-    layout->addWidget(label("PSP DISC IMAGE  /  ISO", "caption"));
+    layout->addWidget(label("PSP DISC IMAGE  /  ISO OR CSO", "caption"));
     layout->addSpacing(9);
     auto *isoRow = new QHBoxLayout;
     isoRow->setSpacing(8);
-    const auto retained = gameRoot() + "/game/disc.iso";
-    iso_ = new DiscPath(!managedData().isEmpty() && QFileInfo(retained).isFile()
+    const auto retained = gameRoot() + (managedData().isEmpty() ? "/disc.iso" : "/game/disc.iso");
+    iso_ = new DiscPath(QFileInfo(retained).isFile()
                             ? retained : settings.value("iso", "").toString());
-    iso_->setPlaceholderText("Select your game ISO");
+    iso_->setPlaceholderText("Select your ISO or CSO");
     iso_->setAccessibleName("PSP disc image");
     iso_->setCursorPosition(iso_->text().size());
     iso_->setToolTip(iso_->text());
@@ -558,8 +558,8 @@ public:
         ->setFocus();
     connect(browse, &QPushButton::clicked, this, [this] {
       const auto p = QFileDialog::getOpenFileName(
-          this, "Select your Rengoku PSP ISO", iso_->text(),
-          "PSP disc images (*.iso *.ISO);;All files (*)", nullptr,
+          this, "Select your Rengoku PSP ISO or CSO", iso_->text(),
+          "PSP disc images (*.iso *.ISO *.cso *.CSO);;All files (*)", nullptr,
           QFileDialog::DontUseNativeDialog);
       if (!p.isEmpty())
         iso_->setText(p);
@@ -584,6 +584,11 @@ public:
       if (buildLog_.isOpen()) {
         buildLog_.write(bytes);
         buildLog_.flush();
+      }
+      if (stage_ == -1 || stage_ == 3) {
+        for (const auto &line : bytes.split('\n'))
+          if (line.startsWith("wrong-input game "))
+            inputError_ = QString::fromUtf8(line.mid(17)).trimmed();
       }
       if (stage_ == 3) {
         for (const auto &line : bytes.split('\n'))
@@ -710,7 +715,7 @@ private:
 
   void persist() {
     auto s = launcherSettings();
-    if (managedData().isEmpty())
+    if (managedData().isEmpty() && !iso_->text().endsWith(".cso", Qt::CaseInsensitive))
       s.setValue("iso", iso_->text());
     s.setValue("fullscreen", fullscreen_->isChecked());
     s.setValue("mute", mute_->isChecked());
@@ -807,11 +812,11 @@ private:
     }
     isoPath_ = QFileInfo(iso_->text()).absoluteFilePath();
     if (!QFileInfo(isoPath_).isFile()) {
-      QMessageBox::critical(this, "ISO not found",
-                            "Select a readable game ISO first.");
+      QMessageBox::critical(this, "Disc image not found",
+                            "Select a readable ISO or CSO first.");
       return;
     }
-    persist();
+    inputError_.clear();
     buildLog_.close();
     QDir().mkpath(gameRoot() + "/logs");
     buildLog_.setFileName(gameRoot() + "/logs/launcher-build.log");
@@ -820,7 +825,7 @@ private:
                             "Could not create logs/launcher-build.log.");
       return;
     }
-    buildLog_.write("Rengoku build started\nISO: " + isoPath_.toUtf8() +
+    buildLog_.write("Rengoku build started\nDisc: " + isoPath_.toUtf8() +
                     "\nProject root: " + gameRoot().toUtf8() + "\n\n");
     if (!managedData().isEmpty()) {
       build_->setEnabled(false);
@@ -839,7 +844,7 @@ private:
     }
     build_->setEnabled(false);
     run_->setEnabled(false);
-    stage_ = 0;
+    stage_ = -1;
     process_->setWorkingDirectory(gameRoot());
     auto env = QProcessEnvironment::systemEnvironment();
     const auto root = QDir(bundleRoot()).filePath(".support/toolchain/psprism");
@@ -855,8 +860,9 @@ private:
                              env.value("PATH"));
 #endif
     process_->setProcessEnvironment(env);
-    startStep(psp, {"hydrate", "--project", gameRoot(), "--input", isoPath_},
-              "Preparing files from ISO…");
+    startStep(QCoreApplication::applicationFilePath(),
+              {"--import-disc", isoPath_, gameRoot() + "/disc.iso"},
+              "Checking ISO or expanding CSO…");
   }
   QString cmakePath() const {
 #ifdef Q_OS_WIN
@@ -885,8 +891,18 @@ private:
       buildLog_.flush();
       QMessageBox::critical(
           this, "Build failed",
-          QString("Build failed. Open the build log for details:\n%1")
+          !inputError_.isEmpty() ? inputError_ : QString("Build failed. Open the build log for details:\n%1")
               .arg(buildLog_.fileName()));
+      return;
+    }
+    if (stage_ == -1) {
+      if (isoPath_.endsWith(".cso", Qt::CaseInsensitive))
+        isoPath_ = gameRoot() + "/disc.iso";
+      iso_->setText(isoPath_);
+      persist();
+      stage_ = 0;
+      startStep(psprismExecutable(), {"hydrate", "--project", gameRoot(), "--input", isoPath_},
+                "Preparing files from ISO…");
       return;
     }
     if (stage_ == 0) {
@@ -922,6 +938,7 @@ private:
       iso_->setText(gameRoot() + "/game/disc.iso");
     status_->setText("Build complete. Ready to run.");
   }
+  QString inputError_;
   QString latestState_;
 
   QFileInfoList saves() const {
@@ -1143,8 +1160,12 @@ private:
     }
     const bool managed = !managedData().isEmpty();
     isoPath_ = QFileInfo(iso_->text()).absoluteFilePath();
+    if (!managed && isoPath_.endsWith(".cso", Qt::CaseInsensitive)) {
+      QMessageBox::information(this, "Build required", "Choose Build to import the CSO before playing.");
+      return;
+    }
     if (!managed && !QFileInfo(isoPath_).isFile()) {
-      QMessageBox::warning(this, "ISO not found",
+      QMessageBox::warning(this, "Disc image not found",
                            "Select your game ISO before running.");
       return;
     }
@@ -1169,7 +1190,7 @@ private:
     if (!QFileInfo(exe).isExecutable()) {
       QMessageBox::information(
           this, "Build required",
-          "Build the game from your ISO before running it.");
+          "Build the game from your ISO or CSO before running it.");
       return;
     }
     if (managed) {
@@ -1245,6 +1266,18 @@ int main(int argc, char **argv) {
   if (!cacheRoot.isEmpty() && QDir::isAbsolutePath(cacheRoot))
     qputenv("XDG_CACHE_HOME", (cacheRoot + "/cache").toUtf8());
 #endif
+  if (argc > 1 && QByteArray(argv[1]) == "--import-disc") {
+    QCoreApplication app(argc, argv);
+    if (argc != 4)
+      return 2;
+    QString source = app.arguments().at(2);
+    const auto problem = disc::verifyAndImport(source, app.arguments().at(3));
+    if (!problem.isEmpty()) {
+      fprintf(stderr, "%s\n", qPrintable(problem));
+      return 3;
+    }
+    return 0;
+  }
   if (argc > 1 && (QByteArray(argv[1]) == "--prepare" ||
                    QByteArray(argv[1]) == "--play")) {
     QCoreApplication app(argc, argv);

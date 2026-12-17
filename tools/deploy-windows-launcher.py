@@ -30,7 +30,7 @@ def close_dependencies(executable, plugin, qt_bin, output):
             if dependency := candidates.get(key):
                 copied[key] = dependency
                 pending.append(dependency)
-            elif key.startswith(("lib", "qt6", "sdl2")):
+            elif key.startswith(("lib", "qt6", "sdl2", "zlib")):
                 missing.add(name)
     if missing:
         raise SystemExit("Missing launcher runtime DLLs: " + ", ".join(sorted(missing)))

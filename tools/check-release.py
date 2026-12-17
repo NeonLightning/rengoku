@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import sys
+import tomllib
 
 repo = Path(__file__).resolve().parents[1]
 root = Path(sys.argv[1]).resolve()
@@ -25,12 +26,21 @@ for name in (program, 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SDK-SOURCES.txt',
              '.support/sdk/bin/ninja.exe' if windows else '.support/prebuilt/libRengokuRuntime.a'):
     if not (root / name).is_file():
         sys.exit(f'Missing release file: {name}')
-for name in ('game/platform/linux/launch_options.hpp', 'game/CMakeLists.txt',
+for name in ('game/project.toml', 'game/platform/linux/launch_options.hpp', 'game/CMakeLists.txt',
              'toolchain/psprism/runtime/src/host/linux_frontend.cpp'):
     if (root / '.support' / name).read_bytes() != (repo / name).read_bytes():
         sys.exit(f'Stale release source: {name}')
+project = tomllib.loads((repo / 'game/project.toml').read_text())
+disc = next(item for item in profile['inputs'] if item['id'] == 'game')
+if not {'iso', 'cso'} <= set(disc['formats'][0]['extensions']) or 'check' in disc:
+    sys.exit('Expected ISO and CSO input without an ISO-only container check')
+if project['input_sha256'].encode() not in (root / program).read_bytes():
+    sys.exit('Launcher lacks the current verified disc SHA-256')
 sdk = root / '.support/sdk'
 if windows:
+    for dll in ('libz-1.dll', 'zlib1.dll'):
+        if dll.encode() in (root / program).read_bytes() and not (root / dll).is_file():
+            sys.exit(f'Missing launcher dependency: {dll}')
     if not (root / 'SDL2.dll').is_file():
         sys.exit('Missing launcher SDL2.dll')
     for name in ('bin/cmake.exe', 'bin/ar.exe', 'bin/as.exe', 'bin/ld.exe',
@@ -41,7 +51,7 @@ if windows:
     if not any(sdk.glob('lib/gcc/*/*/cc1plus.exe')):
         sys.exit('Missing Windows C++ frontend')
 else:
-    for name in ('libSDL2-2.0.so.0', 'libOpenGL.so', 'libavformat.so',
+    for name in ('libz.so.1', 'libSDL2-2.0.so.0', 'libOpenGL.so', 'libavformat.so',
                  'libavcodec.so', 'libavutil.so', 'libswscale.so',
                  'qt6/plugins/platforms/libqxcb.so'):
         if not (sdk / 'usr/lib' / name).is_file():

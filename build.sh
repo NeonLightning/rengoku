@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s [ISO]\nWithout an ISO, build and prepare the launcher.\nWith an ISO, also build the native game. Set JOBS to control parallelism.\nUse --windows, --package-linux, --package-appimage, or --package-windows with --help for more options.\n' "$0"
+    printf 'Usage: %s [ISO_OR_CSO]\nWithout an ISO, build and prepare the launcher.\nWith an ISO or CSO, also build the native game. Set JOBS to control parallelism.\nUse --windows, --package-linux, --package-appimage, or --package-windows with --help for more options.\n' "$0"
 }
 
 repo_dir="$(cd -- "$(dirname -- "$0")" && pwd -P)"
@@ -30,7 +30,7 @@ fi
 
 if (( $# == 1 )); then
     if [[ ! -f "$1" || ! -r "$1" ]]; then
-        printf 'ISO must be a readable file: %s\n' "$1" >&2
+        printf 'ISO or CSO must be a readable file: %s\n' "$1" >&2
         exit 2
     fi
     iso="$(realpath -- "$1")"
@@ -48,6 +48,8 @@ export PSPRECOMP_TOOLCHAIN_ROOT="$support_dir/toolchain/psprism"
 export PSPRECOMP_PSPDECRYPT="$support_dir/bin/pspdecrypt"
 
 cd -- "$game_dir"
+"$repo_dir/build/Rengoku-Launcher/Rengoku Launcher" --import-disc "$iso" "$game_dir/disc.iso"
+if [[ "${iso,,}" == *.cso ]]; then iso="$game_dir/disc.iso"; fi
 "$support_dir/bin/psprism" hydrate --project "$game_dir" --input "$iso"
 cmake -S "$game_dir" -B "$game_dir/build/linux" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DRGL_DESKTOP_DIALOGS=OFF \

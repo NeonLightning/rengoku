@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s ISO WINDOWS_FFMPEG_PREFIX [WINDOWS_QT_PREFIX]\n' "$0"
+    printf 'Usage: %s ISO_OR_CSO WINDOWS_FFMPEG_PREFIX [WINDOWS_QT_PREFIX]\n' "$0"
     printf '       %s --prepare WINDOWS_FFMPEG_PREFIX [WINDOWS_QT_PREFIX]\n' "$0"
 }
 
@@ -61,6 +61,8 @@ if [[ -n "$iso" ]]; then
 
     export PSPRECOMP_TOOLCHAIN_ROOT="$repo_dir/toolchain/psprism"
     export PSPRECOMP_PSPDECRYPT="$host_support/bin/pspdecrypt"
+    "$repo_dir/build/Rengoku-Launcher/Rengoku Launcher" --import-disc "$iso" "$game_dir/disc.iso"
+    if [[ "${iso,,}" == *.cso ]]; then iso="$game_dir/disc.iso"; fi
     "$host_support/bin/psprism" hydrate --project "$game_dir" --input "$iso"
 
     cmake -S "$game_dir" -B "$game_dir/build/windows" -G Ninja \

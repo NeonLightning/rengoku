@@ -29,7 +29,7 @@ if [[ ! -f "$source_dir/.support/sdk/msys2-packages.txt" ||
 fi
 
 mkdir -p "$(dirname -- "$archive")"
-scratch="$(mktemp -d "$repo_dir/build/windows-package.XXXXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-$repo_dir/build}/windows-package.XXXXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 stage="$scratch/Rengoku Launcher"
 support="$stage/.support"
@@ -59,8 +59,8 @@ PSP decryptor: .support/toolchain/pspdecrypt/
 TEXT
 cat > "$stage/READ ME.txt" <<'TEXT'
 Extract the entire folder to a writable location.
-Open Rengoku Launcher.exe and select your Rengoku PSP ISO.
-Click Build once, then click Run. Keep your ISO available for Run.
+Open Rengoku Launcher.exe and select your US Rengoku PSP ISO or CISO v1 CSO.
+Click Build once, then click Run. Keep a raw ISO available for Run. A CSO is expanded and retained as an ISO.
 The build log is at .support/game/logs/launcher-build.log.
 TEXT
 python3 "$repo_dir/tools/trim-sdk.py" "$stage"
