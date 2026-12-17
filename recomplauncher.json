@@ -112,7 +112,9 @@
             "--windowed"
           ]
         }
-      ]
+      ],
+      "group": "Graphics",
+      "help": "Automatic opens fullscreen in Big Picture and windowed on desktop."
     },
     {
       "id": "resolution",
@@ -151,7 +153,9 @@
             "4"
           ]
         }
-      ]
+      ],
+      "group": "Graphics",
+      "help": "Higher scales render more detail and require more GPU power."
     },
     {
       "id": "scaling",
@@ -183,7 +187,9 @@
             "stretch"
           ]
         }
-      ]
+      ],
+      "group": "Graphics",
+      "help": "Fit keeps the original aspect ratio. Integer uses whole multiples. Stretch fills the window."
     },
     {
       "id": "filter",
@@ -243,7 +249,8 @@
             "6"
           ]
         }
-      ]
+      ],
+      "group": "Graphics"
     },
     {
       "id": "smoothing",
@@ -258,7 +265,9 @@
       "args": [
         "--smoothing",
         "{value}"
-      ]
+      ],
+      "group": "Graphics",
+      "help": "Softens the image before the graphics filter, in steps of 10%."
     },
     {
       "id": "mute",
@@ -275,7 +284,8 @@
             "--mute"
           ]
         }
-      ]
+      ],
+      "group": "Game options"
     },
     {
       "id": "logos",
@@ -292,7 +302,8 @@
             "--show-intro-logos"
           ]
         }
-      ]
+      ],
+      "group": "Game options"
     },
     {
       "id": "tutorial",
@@ -309,7 +320,9 @@
             "--play-tutorial-fmv"
           ]
         }
-      ]
+      ],
+      "group": "Game options",
+      "help": "Plays the tutorial movie after name entry. Skipping it still takes you to the tutorial room."
     },
     {
       "id": "health",
@@ -327,7 +340,8 @@
             "health"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     },
     {
       "id": "elixir",
@@ -345,7 +359,8 @@
             "elixir"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     },
     {
       "id": "weapons",
@@ -363,7 +378,8 @@
             "weapons"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     },
     {
       "id": "cooldown",
@@ -381,7 +397,8 @@
             "cooldown"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     },
     {
       "id": "kill",
@@ -399,7 +416,8 @@
             "kill"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     },
     {
       "id": "overkill",
@@ -417,7 +435,8 @@
             "overkill"
           ]
         }
-      ]
+      ],
+      "group": "Cheats"
     }
   ],
   "system": {
@@ -431,5 +450,13 @@
         "opengl": "2.1"
       }
     }
+  },
+  "exit_codes": {
+    "20": "The game build is incomplete. Run Easy Setup or open Rengoku Launcher and select Build.",
+    "21": "Another Rengoku session is using this folder. Close it before trying again."
+  },
+  "looks": {
+    "graphics": "opengl",
+    "lines": 272
   }
 }

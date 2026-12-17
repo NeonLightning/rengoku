@@ -35,14 +35,26 @@ static QStringList configureArgs(const QString &source, const QString &build,
   return args;
 }
 
-// Only entered through --prepare or --play. No widgets, dialogs or QSettings.
+static QString managedData() {
+  return QDir::fromNativeSeparators(qEnvironmentVariable("RECOMPLAUNCHER_DATA"));
+}
+
+static bool managedGameComplete(const QString &game) {
+  return QFileInfo(game + "/" + executableName("rengoku")).isExecutable() &&
+         QFileInfo(game + "/disc.iso").isFile() &&
+         QFileInfo(game + "/guest_image.bin").isFile() &&
+         QFileInfo(game + "/relocations.bin").isFile() &&
+         QFileInfo(game + "/disc/UMD_DATA.BIN").isFile() &&
+         QFileInfo(game + "/disc/PSP_GAME/USRDIR").isDir();
+}
+
+// Shared by Easy Setup and the GUI when the player skips Easy Setup.
 static int managedLaunch(QStringList args) {
   const bool prepare = args.takeFirst() == "--prepare";
-  const QString data =
-      QDir::fromNativeSeparators(qEnvironmentVariable("RECOMPLAUNCHER_DATA"));
-  auto error = [](QString message) {
+  const QString data = managedData();
+  auto error = [](QString message, int code = 1) {
     fprintf(stderr, "%s\n", message.toUtf8().constData());
-    return 1;
+    return code;
   };
   auto progress = [](const char *line) {
     printf("progress %s\n", line);
@@ -60,14 +72,7 @@ static int managedLaunch(QStringList args) {
     return error("Cannot create " + logDir);
   QLockFile lock(data + "/rengoku.lock");
   if (!lock.tryLock(0))
-    return error("Another Rengoku session is using this folder.");
-  auto complete = [&]() {
-    return QFileInfo(exe).isExecutable() && QFileInfo(iso).isFile() &&
-           QFileInfo(game + "/guest_image.bin").isFile() &&
-           QFileInfo(game + "/relocations.bin").isFile() &&
-           QFileInfo(game + "/disc/UMD_DATA.BIN").isFile() &&
-           QFileInfo(game + "/disc/PSP_GAME/USRDIR").isDir();
-  };
+    return error("Another Rengoku session is using this folder.", 21);
   QProcess process;
   process.setWorkingDirectory(data);
   process.setProcessChannelMode(QProcess::MergedChannels);
@@ -81,9 +86,10 @@ static int managedLaunch(QStringList args) {
     return path;
   };
   if (!prepare) {
-    if (!complete() || !QFileInfo(stamp).isFile())
-      return error("Run Easy Setup before playing.");
-    if (qgetenv("RECOMPLAUNCHER_MODE") == "bigpicture")
+    if (!managedGameComplete(game) || !QFileInfo(stamp).isFile())
+      return error("Run Easy Setup before playing.", 20);
+    if (qgetenv("RECOMPLAUNCHER_MODE") == "bigpicture" &&
+        !args.contains("--windowed") && !args.contains("--fullscreen"))
       args.prepend("--fullscreen");
     args << "--disc-image" << iso << "--disc-root" << game + "/disc"
          << "--writable-root" << data + "/ms0";
@@ -145,7 +151,7 @@ static int managedLaunch(QStringList args) {
     fingerprint.addData(digest(support + "/prebuilt/" + lib));
   const auto identity = fingerprint.result().toHex();
   QFile ready(stamp);
-  if (complete() && ready.open(QIODevice::ReadOnly) &&
+  if (managedGameComplete(game) && ready.open(QIODevice::ReadOnly) &&
       ready.readAll() == identity && (source == iso || digest(iso) == hash)) {
     progress("1 Already built");
     return 0;
@@ -240,7 +246,7 @@ static int managedLaunch(QStringList args) {
   if (!run(cmake, {"--build", build, "--target", "rengoku",
                    "-j" + QString::number(
                               qBound(1, QThread::idealThreadCount(), 12))}) ||
-      !complete())
+      !managedGameComplete(game))
     return error(QString::fromUtf8(tail) + "\nBuild failed. See " +
                  log.fileName());
   QSaveFile marker(stamp);

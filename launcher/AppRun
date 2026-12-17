@@ -2,6 +2,9 @@
 set -eu
 root=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
 # RecompLauncher unpacks the bundle and supplies its own writable data path.
+if [ -n "${RECOMPLAUNCHER_DATA:-}" ]; then
+    exec "$root/Rengoku Launcher" "$@"
+fi
 case "${1:-}" in
     --prepare|--play) exec "$root/Rengoku Launcher" "$@" ;;
 esac

@@ -102,6 +102,12 @@ static QString executableName(const QString &name) {
 
 #include "recomplauncher.hpp"
 
+static QSettings launcherSettings() {
+  if (!managedData().isEmpty())
+    return QSettings(managedData() + "/launcher.ini", QSettings::IniFormat);
+  return QSettings("Rengoku", "Rengoku Launcher");
+}
+
 class Launcher final : public QWidget {
   QPixmap art_{":/tools/sentinel.png"};
   QPoint dragOffset_;
@@ -212,7 +218,7 @@ public:
                    Qt::NoDropShadowWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setFixedSize(1000, 640);
-    QSettings settings("Rengoku", "Rengoku Launcher");
+    auto settings = launcherSettings();
     setStyleSheet(R"(
    QDialog,QDialog QWidget {background:#161a1a;}
    QWidget {color:#e7e6dd;font-size:15px;}
@@ -291,7 +297,9 @@ public:
     layout->addSpacing(9);
     auto *isoRow = new QHBoxLayout;
     isoRow->setSpacing(8);
-    iso_ = new DiscPath(settings.value("iso", "").toString());
+    const auto retained = gameRoot() + "/game/disc.iso";
+    iso_ = new DiscPath(!managedData().isEmpty() && QFileInfo(retained).isFile()
+                            ? retained : settings.value("iso", "").toString());
     iso_->setPlaceholderText("Select your game ISO");
     iso_->setAccessibleName("PSP disc image");
     iso_->setCursorPosition(iso_->text().size());
@@ -369,7 +377,7 @@ public:
       cheats_.append(sw);
       cheatsPage->addWidget(sw);
       connect(sw, &QCheckBox::toggled, this, [key](bool on) {
-        QSettings("Rengoku", "Rengoku Launcher").setValue(key, on);
+        launcherSettings().setValue(key, on);
       });
     }
     cheatsPage->addWidget(label("Applies on every launch. In-game changes last<br>"
@@ -446,7 +454,8 @@ public:
     autoload_ = new Switch("Autoload latest save state",
                            settings.value("autoload", true).toBool());
     fullscreen_ =
-        new Switch("Fullscreen", settings.value("fullscreen", false).toBool());
+        new Switch("Fullscreen", settings.value("fullscreen",
+            qgetenv("RECOMPLAUNCHER_MODE") == "bigpicture").toBool());
     mute_ =
         new Switch("Mute game audio", settings.value("mute", false).toBool());
     skipLogos_ = new Switch("Skip intro logos", settings.value("skipLogos", true).toBool());
@@ -510,7 +519,7 @@ public:
     for (auto *b : {browse, saves, openSettings, graphicsButton, gameButton, cheatsButton,
                     build_, run_, openLog})
       b->setCursor(Qt::PointingHandCursor);
-    const bool built = QFileInfo(gameExecutable()).isExecutable();
+    const bool built = gameReady();
     run_->setEnabled(built);
     const auto missing = missingBuildTools();
     if (!missing.isEmpty()) {
@@ -554,6 +563,11 @@ public:
         buildLog_.write(bytes);
         buildLog_.flush();
       }
+      if (stage_ == 3) {
+        for (const auto &line : bytes.split('\n'))
+          if (line.startsWith("progress "))
+            status_->setText(QString::fromUtf8(line).section(' ', 2).trimmed());
+      }
       static const QRegularExpression progress(R"(\[(\d+)/(\d+)\])");
       auto match = progress.match(QString::fromLocal8Bit(bytes));
       if (stage_ == 2 && match.hasMatch())
@@ -566,7 +580,7 @@ public:
             [this](QProcess::ProcessError) {
               if (process_->state() == QProcess::NotRunning) {
                 build_->setEnabled(true);
-                run_->setEnabled(QFileInfo(gameExecutable()).isExecutable());
+                run_->setEnabled(gameReady());
                 status_->setText("Build tool could not start.");
               }
             });
@@ -586,6 +600,8 @@ private:
     return QDir::cleanPath(QCoreApplication::applicationDirPath());
   }
   QString gameRoot() const {
+    if (!managedData().isEmpty())
+      return managedData();
     const QDir app(QCoreApplication::applicationDirPath());
     const auto bundled = QDir(bundleRoot()).filePath(".support/game");
     if (QFileInfo::exists(bundled + "/CMakeLists.txt") &&
@@ -671,8 +687,9 @@ private:
   }
 
   void persist() {
-    QSettings s("Rengoku", "Rengoku Launcher");
-    s.setValue("iso", iso_->text());
+    auto s = launcherSettings();
+    if (managedData().isEmpty())
+      s.setValue("iso", iso_->text());
     s.setValue("fullscreen", fullscreen_->isChecked());
     s.setValue("mute", mute_->isChecked());
     s.setValue("skipLogos", skipLogos_->isChecked());
@@ -681,7 +698,15 @@ private:
     s.setValue("displayScale", display_->currentData().toString());
     s.setValue("scale", scale_->currentData().toString());
   }
+  bool gameReady() const {
+    if (!managedData().isEmpty())
+      return managedGameComplete(gameRoot() + "/game") &&
+             QFileInfo(gameRoot() + "/game/ready").isFile();
+    return QFileInfo(gameExecutable()).isExecutable();
+  }
   QString gameExecutable() const {
+    if (!managedData().isEmpty())
+      return gameRoot() + "/game/" + executableName("rengoku");
     return QDir(bundleRoot() + "/.support").filePath(executableName("rengoku"));
   }
   QString pspdecryptPath() const {
@@ -775,6 +800,14 @@ private:
     }
     buildLog_.write("Rengoku build started\nISO: " + isoPath_.toUtf8() +
                     "\nProject root: " + gameRoot().toUtf8() + "\n\n");
+    if (!managedData().isEmpty()) {
+      build_->setEnabled(false);
+      run_->setEnabled(false);
+      stage_ = 3;
+      startStep(QCoreApplication::applicationFilePath(),
+                {"--prepare", "--game=" + isoPath_}, "Preparing game…");
+      return;
+    }
     const auto psp = psprismExecutable();
     if (psp.isEmpty()) {
       buildLog_.flush();
@@ -822,7 +855,7 @@ private:
   void stepFinished(int code) {
     if (code != 0) {
       build_->setEnabled(true);
-      run_->setEnabled(QFileInfo(gameExecutable()).isExecutable());
+      run_->setEnabled(gameReady());
       status_->setText("Build failed; check the build log.");
       buildLog_.write(
           ("\nBuild failed at step " + QString::number(stage_) + ".\n")
@@ -854,14 +887,17 @@ private:
       return;
     }
     build_->setEnabled(true);
-    run_->setEnabled(QFileInfo(gameExecutable()).isExecutable());
+    run_->setEnabled(gameReady());
     for (auto *b : {build_, run_}) {
       b->setProperty("primary", b == run_);
       b->style()->unpolish(b);
       b->style()->polish(b);
       b->update();
     }
-    rememberDiscImage();
+    if (managedData().isEmpty())
+      rememberDiscImage();
+    else
+      iso_->setText(gameRoot() + "/game/disc.iso");
     status_->setText("Build complete. Ready to run.");
   }
   QString latestState_;
@@ -1079,15 +1115,19 @@ private:
           "This save is no longer available. Choose another save state.");
       return;
     }
+    const bool managed = !managedData().isEmpty();
     isoPath_ = QFileInfo(iso_->text()).absoluteFilePath();
-    if (!QFileInfo(isoPath_).isFile()) {
+    if (!managed && !QFileInfo(isoPath_).isFile()) {
       QMessageBox::warning(this, "ISO not found",
                            "Select your game ISO before running.");
       return;
     }
-    QStringList args{"--disc-image", isoPath_,
-                     "--disc-root",  gameRoot() + "/disc",
-                     "--scale",      scale_->currentData().toString()};
+    QStringList args;
+    if (managed)
+      args << "--play";
+    else
+      args << "--disc-image" << isoPath_ << "--disc-root" << gameRoot() + "/disc";
+    args << "--scale" << scale_->currentData().toString();
     args << "--display-scale" << display_->currentData().toString();
     args << (fullscreen_->isChecked() ? "--fullscreen" : "--windowed");
     args << (mute_->isChecked() ? "--mute" : "--audio");
@@ -1104,6 +1144,12 @@ private:
       QMessageBox::information(
           this, "Build required",
           "Build the game from your ISO before running it.");
+      return;
+    }
+    if (managed) {
+      // Keep this process alive until the game exits so backups run afterwards.
+      hide();
+      QCoreApplication::exit(managedLaunch(args));
       return;
     }
     if (!QProcess::startDetached(exe, args, gameRoot())) {
@@ -1168,10 +1214,20 @@ static void configureBundle() {
 
 int main(int argc, char **argv) {
   configureBundle();
+#ifdef Q_OS_LINUX
+  const auto cacheRoot = managedData();
+  if (!cacheRoot.isEmpty() && QDir::isAbsolutePath(cacheRoot))
+    qputenv("XDG_CACHE_HOME", (cacheRoot + "/cache").toUtf8());
+#endif
   if (argc > 1 && (QByteArray(argv[1]) == "--prepare" ||
                    QByteArray(argv[1]) == "--play")) {
     QCoreApplication app(argc, argv);
     return managedLaunch(app.arguments().mid(1));
+  }
+  const auto data = managedData();
+  if (!data.isEmpty() && (!QDir::isAbsolutePath(data) || !QDir().mkpath(data))) {
+    fprintf(stderr, "Expected a writable absolute RECOMPLAUNCHER_DATA directory.\n");
+    return 1;
   }
   QApplication app(argc, argv);
   app.setStyle("Fusion");
