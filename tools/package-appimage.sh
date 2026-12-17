@@ -32,8 +32,14 @@ fetch appimagetool appimagetool/releases/assets/715388534 e8c1169c4af66c3184d7ee
 fetch runtime-x86_64 type2-runtime/releases/assets/657374641 617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
 
 # Use the sanitized Linux package, never a live development tree.
-tar -xzf "$input" -C "$tmp"
-app="$tmp/Rengoku-Launcher"
+app="$tmp/AppDir"
+mkdir "$app"
+python3 - "$input" "$app" <<'EXTRACT'
+import sys, tarfile
+with tarfile.open(sys.argv[1], 'r:gz') as archive:
+    archive.extractall(sys.argv[2], filter='data')
+EXTRACT
+if [[ -d "$app/Rengoku-Launcher" ]]; then app="$app/Rengoku-Launcher"; fi
 test -x "$app/Rengoku Launcher"
 test -f "$app/recomplauncher.json"
 if [[ -e "$app/.support/rengoku" || -e "$app/.support/game/disc" || -e "$app/recompdata" ]]; then

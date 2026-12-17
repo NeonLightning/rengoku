@@ -63,7 +63,4 @@ Open Rengoku Launcher.exe and select your Rengoku PSP ISO.
 Click Build once, then click Run. Keep your ISO available for Run.
 The build log is at .support/game/logs/launcher-build.log.
 TEXT
-python3 "$repo_dir/tools/check-release.py" "$stage"
-(cd "$scratch" && zip -q -5 -r "$scratch/builder.zip" "Rengoku Launcher")
-mv -f -- "$scratch/builder.zip" "$archive"
-printf '%s\n' "$archive"
+python3 "$repo_dir/tools/pack-release.py" "$stage" "$archive"

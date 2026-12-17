@@ -2,7 +2,7 @@
 
 Rengoku Native Port is a native PC port (recompilation) of Rengoku: The Tower of Purgatory for the Sony PlayStation Portable (PSP). It runs on Linux and Windows.
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+<a href="https://recomplauncher.com/game/rengoku"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 To play, choose your own US PSP ISO (ULUS-10013) in RecompLauncher Easy Setup or Rengoku Launcher. Build once, then choose **Play** in RecompLauncher or **Run** in Rengoku Launcher. No game files are included.
 
@@ -10,15 +10,15 @@ To play, choose your own US PSP ISO (ULUS-10013) in RecompLauncher Easy Setup or
 
 ## Download and play
 
-The [v0.4.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.4.0) includes the launcher, compiler, and SDK. Choose the builder for your platform.
+Open [Rengoku in RecompLauncher](https://recomplauncher.com/game/rengoku) or download the [latest standalone release](https://github.com/NeonLightning/rengoku/releases/latest). Each package includes the launcher, compiler, and SDK. Choose the builder for your platform. The packages include PSPrism, pspdecrypt, CMake, Ninja and a C++ toolchain. You can build offline from your ISO without installing a compiler or PPSSPP. You still need a compatible operating system, graphics drivers and writable space for the local build.
 
 | Platform | Download | Open |
 | --- | --- | --- |
-| CachyOS Linux x86_64 | [AppImage](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-linux-x86_64.AppImage) | Make executable and run directly |
-| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
-| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/rengoku-v0.4.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
+| CachyOS Linux x86_64 | [AppImage](https://github.com/NeonLightning/rengoku/releases/download/v0.5.0/rengoku-v0.5.0-linux-x86_64.AppImage) | Make executable and run directly |
+| CachyOS Linux x86_64 | [Linux builder](https://github.com/NeonLightning/rengoku/releases/download/v0.5.0/rengoku-v0.5.0-linux-x86_64.tar.gz) | **Rengoku Launcher** |
+| Windows x64 | [Windows builder](https://github.com/NeonLightning/rengoku/releases/download/v0.5.0/rengoku-v0.5.0-windows-x86_64.zip) | **Rengoku Launcher.exe** |
 
-1. For the AppImage, enable **Allow executing file as program** in file properties. For the tar.gz or ZIP, extract the whole archive into a writable folder.
+1. For the AppImage, enable **Allow executing file as program** in file properties. For the tar.gz or ZIP, extract the whole archive into its own empty writable folder. Keep the hidden `.support` directory beside the launcher.
 2. Open the launcher and select your own US PSP ISO of *Rengoku: The Tower of Purgatory* (disc ID `ULUS10013`).
 3. Click **Build** once. When the build finishes, click **Run**. Keep the ISO available for later sessions.
 
@@ -27,15 +27,15 @@ The [v0.4.0 preview](https://github.com/NeonLightning/rengoku/releases/tag/v0.4.
 From the download folder, run the following commands once to make the AppImage executable and open it.
 
 ```sh
-chmod +x rengoku-v0.4.0-linux-x86_64.AppImage
-./rengoku-v0.4.0-linux-x86_64.AppImage
+chmod +x rengoku-v0.5.0-linux-x86_64.AppImage
+./rengoku-v0.5.0-linux-x86_64.AppImage
 ```
 
 On first launch, the AppImage unpacks about 918 MiB of tools to `~/.local/share/rengoku/` (or `$XDG_DATA_HOME/rengoku/`). Allow extra space for the game build. Later launches reuse the tools. Standalone save states are in `.support/game/states/` under that folder. If FUSE is unavailable, use the Linux tar.gz or start the AppImage with `--appimage-extract-and-run`.
 
 ### Standalone layout
 
-The extracted packages and the AppImage's writable folder keep the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.4.0/SHA256SUMS.txt) to verify the downloads.
+The extracted packages and the AppImage's writable folder keep the game and its data files in `.support/`. The launcher closes after starting the game. Use **Build log** to diagnose a failed build. Use [SHA256SUMS.txt](https://github.com/NeonLightning/rengoku/releases/download/v0.5.0/SHA256SUMS.txt) to verify the downloads.
 
 The Linux builder was tested on CachyOS. The Windows OpenGL builder was tested under Wine on CachyOS.
 
@@ -47,14 +47,14 @@ Extract the new builder into a separate folder and build once from your ISO. Bac
 
 ## RecompLauncher
 
-All three v0.4.0 packages include a [RecompLauncher profile](recomplauncher.json). The AppImage embeds its profile at the root and uses `AppRun` after extraction. To try it locally, enable **Developer tools** in RecompLauncher under **Settings → Developers**, choose **Add a build**, and select the extracted folder containing that file. In Easy Setup, select your own **US PSP ISO (ULUS10013)**. The first setup builds the game locally. Play starts the game directly, with fullscreen as the default in Big Picture mode.
+All three packages include a [RecompLauncher profile](recomplauncher.json). The AppImage embeds its profile at the root and uses `AppRun` after extraction. To try it locally, enable **Developer tools** in RecompLauncher under **Settings → Developers**, choose **Add a build**, and select the extracted folder containing that file. In Easy Setup, select your own **US PSP ISO (ULUS10013)**. The first setup builds the game locally. Play starts the game directly, with fullscreen as the default in Big Picture mode.
 
 - The managed installation keeps a private ISO copy and generated game in `recompdata/game/` for play and future rebuilds. Repeating setup skips a current build.
 - Save states live in `recompdata/states/`, memory stick data in `recompdata/ms0/` and logs in `recompdata/logs/`. Regular Rengoku Launcher sessions keep their existing paths.
 - RecompLauncher exposes window mode, rendering scale, display scaling, audio, startup videos and all six cheats. Use **Esc** or **Guide** for filters, smoothing and the save browser.
 - Disc verification uses the [Redump PSP data mirrored by Libretro](https://github.com/libretro/libretro-database/blob/master/metadat/redump/Sony%20-%20PlayStation%20Portable.dat). Setup also checks the disc ID. Only ISO input is supported. The verified US disc is 178,978,816 bytes with CRC32 `B86F96E9`. A different checksum does not earn the verified badge.
 
-**Source builds after v0.4.0** also expose all seven graphics filters and a 0–100% smoothing slider in RecompLauncher. Smoothing changes in steps of 10%. Leave the filter on **In-game setting** and the slider untouched to use your saved preferences. Managed sessions keep the last three setup and game logs in `recompdata/logs/`.
+**Builds from v0.5.0 onward** also expose all seven graphics filters and a 0–100% smoothing slider in RecompLauncher. Smoothing changes in steps of 10%. Leave the filter on **In-game setting** and the slider untouched to use your saved preferences. Managed sessions keep the last three setup and game logs in `recompdata/logs/`.
 
 ## In-game terminal
 
@@ -130,6 +130,22 @@ JOBS=8 ./build.sh "/path/to/your disc.iso"
 ```
 
 The launcher and game are placed under `build/Rengoku-Launcher/`. The GUI and the terminal build use the same disc manifest and toolchain.
+
+## Preparing a RecompLauncher release
+
+Prepare the Windows SDK and launcher first using the Windows instructions below. Use a fresh directory for each version. The Linux tarball and Windows ZIP put `recomplauncher.json` first at the archive root beside the executable. The AppImage embeds the same settings with its own entry point.
+
+```sh
+tag=v0.5.0
+out="dist/$tag"
+mkdir -p "$out"
+./build.sh --package-linux --output "$out/rengoku-$tag-linux-x86_64.tar.gz"
+./build.sh --package-windows --output "$out/rengoku-$tag-windows-x86_64.zip"
+./build.sh --package-appimage --input "$out/rengoku-$tag-linux-x86_64.tar.gz" --output "$out/rengoku-$tag-linux-x86_64.AppImage"
+uv run --no-project --with jsonschema python tools/verify-release.py "$tag" "$out"
+```
+
+Verification uses Python 3.12+, `unsquashfs`, the cached AppImage runtime, and the official schema. It extracts all three packages into temporary directories, compares the Linux payloads, and writes or checks `SHA256SUMS.txt`. Test Easy Setup on a fresh install before publishing. Only the three verified packages and checksums belong in the release assets. The catalog reads the published packages.
 
 ## Windows x64 cross-build
 

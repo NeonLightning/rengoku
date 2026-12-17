@@ -29,6 +29,13 @@ for name in ('game/platform/linux/launch_options.hpp', 'game/CMakeLists.txt',
              'toolchain/psprism/runtime/src/host/linux_frontend.cpp'):
     if (root / '.support' / name).read_bytes() != (repo / name).read_bytes():
         sys.exit(f'Stale release source: {name}')
+if not windows:
+    wrapper = (root / '.support/sdk/bin/g++').read_text()
+    if '--sysroot="$SDK_ROOT"' not in wrapper:
+        sys.exit('Bundled Linux compiler must use its own sysroot')
+    for name in ('usr/lib/libc_nonshared.a', 'usr/lib/libc.so', 'usr/bin/ld', 'usr/bin/ninja'):
+        if not (root / '.support/sdk' / name).is_file():
+            sys.exit(f'Missing Linux SDK file: {name}')
 private = {'recompdata', 'disc', 'psp_game', 'states', 'ms0', 'logs', '.git',
            'guest_image.bin', 'relocations.bin', 'disc-image.txt', 'eboot.bin',
            'rengoku', 'rengoku.exe', 'filter.txt', 'render-scale.txt',
